@@ -41,7 +41,7 @@ import com.nexus.audio.playback.*
     var initialized by remember(tracks) { mutableStateOf(false) }
     LaunchedEffect(tracks) {
         model.read(single)
-        if(single!=null) details=runCatching { readAudioDetails(context,single.uri) }.getOrDefault(AudioDetails())
+        if(single!=null) details=try { readAudioDetails(context,single.uri) } catch(e:kotlinx.coroutines.CancellationException) { throw e } catch(_:Exception) { AudioDetails() }
     }
     LaunchedEffect(state.loadedUri,state.busy) {
         if(!initialized && !state.busy && single!=null && state.loadedUri==single.uri) {
@@ -108,7 +108,7 @@ import com.nexus.audio.playback.*
                     if(single!=null)OutlinedTextField(value=fileName,onValueChange={fileName=it},label={Text("Edited copy filename")},singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!state.busy)
                     validation?.let { Text(it,color=MaterialTheme.colorScheme.error) }
                     Button(onClick={confirm=true},enabled=canSave,modifier=Modifier.fillMaxWidth()){Text("Save verified edited cop"+if(tracks.size==1)"y" else "ies")}
-                    Text("Copies are saved to Music/NEXUS Audio/Edited. An original-file backup is retained privately; manage it under Metadata backups.",color=Muted)
+                    Text("Copies are saved to Music/NEXUS Audio/Edited. An original-file backup is retained privately (2 GiB total limit); manage it under Metadata backups.",color=Muted)
                 }
                 if(single!=null) item {
                     HorizontalDivider()
