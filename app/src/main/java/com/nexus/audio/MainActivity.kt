@@ -7,6 +7,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.ViewModelProvider
 import com.nexus.audio.playback.PlaybackViewModel
+import com.nexus.audio.library.LibraryViewModel
+import com.nexus.audio.library.audioPermission
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
@@ -26,7 +28,9 @@ import com.nexus.audio.ui.*
 
 class MainActivity : ComponentActivity() {
     private val playback by lazy { ViewModelProvider(this)[PlaybackViewModel::class.java] }
+    private val library by lazy { ViewModelProvider(this)[LibraryViewModel::class.java] }
     override fun onStart() { super.onStart(); playback.setForeground(true) }
+    override fun onResume() { super.onResume(); library.refresh() }
     override fun onStop() { if (!isChangingConfigurations) playback.setForeground(false); super.onStop() }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,15 +40,17 @@ class MainActivity : ComponentActivity() {
             NexusTheme {
                 var showMini by remember { mutableStateOf(prefs.getBoolean("show_mini", true)) }
                 var motion by remember { mutableStateOf(prefs.getBoolean("motion", true)) }
-                NexusApp(playback, showMini, { showMini = it; prefs.edit().putBoolean("show_mini", it).apply() },
+                NexusApp(playback, library, showMini, { showMini = it; prefs.edit().putBoolean("show_mini", it).apply() },
                     motion, { motion = it; prefs.edit().putBoolean("motion", it).apply() })
             }
         }
     }
 }
 
-@Composable private fun NexusApp(playback: PlaybackViewModel, showMini: Boolean, onMini: (Boolean) -> Unit, motion: Boolean, onMotion: (Boolean) -> Unit) {
+@Composable private fun NexusApp(playback: PlaybackViewModel, library: LibraryViewModel, showMini: Boolean, onMini: (Boolean) -> Unit, motion: Boolean, onMotion: (Boolean) -> Unit) {
     val audio by playback.state.collectAsState()
+    val collection by library.state.collectAsState()
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { library.refresh() }
     val openTracks = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> playback.importTracks(uris) }
     val appendTracks = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> playback.importTracks(uris, append = true) }
     val pick: () -> Unit = { openTracks.launch(arrayOf("audio/*")) }
@@ -88,7 +94,7 @@ class MainActivity : ComponentActivity() {
             animationSpec = tween(durationMillis = if (motion) 180 else 0), label = "navigation") { route ->
             when (route) {
                 Destination.HOME -> HomeScreen(audio, { navigate(Destination.LIBRARY) }, { navigate(Destination.PLAYER) }, pick)
-                Destination.LIBRARY -> LibraryScreen(audio, playback, pick, append)
+                Destination.LIBRARY -> MusicLibraryScreen(collection, library, playback, { permission.launch(audioPermission()) }, pick)
                 Destination.LAB -> LabScreen()
                 Destination.SETTINGS -> SettingsScreen(showMini, onMini, motion, onMotion)
                 Destination.PLAYER -> PlayerScreen(audio, playback, { back() }, { navigate(Destination.LIBRARY) }, pick, append)
