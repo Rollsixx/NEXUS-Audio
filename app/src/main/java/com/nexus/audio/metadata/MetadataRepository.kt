@@ -57,6 +57,8 @@ internal class MetadataRepository(private val context:Context) {
         require(ext in listOf("mp3","flac")) { "Embedded tag editing supports MP3 and native FLAC only" }
         require(changes.fields.isNotEmpty() || changes.cover!=CoverMode.KEEP) { "No tag changes selected" }
         val display=safeName(name ?: track.fileName.substringBeforeLast('.')+" (edited)",ext) ?: error("Invalid filename")
+        val privateBytes=listBackups().sumOf { it.size }
+        require(privateBytes + track.sizeBytes.coerceAtLeast(0) <= 2L*1024*1024*1024) { "Private backup limit is 2 GiB; export or delete older backups" }
         val backupName=UUID.randomUUID().toString()+"__"+(safeName(track.fileName,ext) ?: "original.$ext")
         val partial=File(backups,backupName+".partial");val original=File(backups,backupName)
         val edited=File.createTempFile("nexus-tag-",".$ext",context.cacheDir)
@@ -65,7 +67,7 @@ internal class MetadataRepository(private val context:Context) {
             requireNotNull(resolver.openInputStream(Uri.parse(track.uri))).use { input ->
                 java.io.FileOutputStream(partial).use { out ->
                     val buffer=ByteArray(65536);var total=0L
-                    while(true){val n=input.read(buffer);if(n<0)break;total+=n;require(total<=512L*1024*1024) { "File exceeds 512 MiB safety limit" };out.write(buffer,0,n)}
+                    while(true){val n=input.read(buffer);if(n<0)break;total+=n;require(total<=512L*1024*1024) { "File exceeds 512 MiB safety limit" };require(privateBytes+total<=2L*1024*1024*1024) { "Private backup limit reached" };out.write(buffer,0,n)}
                     out.fd.sync()
                 }
             }
@@ -85,7 +87,7 @@ internal class MetadataRepository(private val context:Context) {
             require(requireNotNull(resolver.openInputStream(uri)).use(::hash)==bytes) { "Published file verification failed" }
             require(resolver.update(uri,ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING,0) },null,null)==1)
             output=null
-            return resolver.query(uri,arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst())it.getString(0) else display } ?: display
+            return runCatching { resolver.query(uri,arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst())it.getString(0) else display } }.getOrNull() ?: display
         } finally {
             output?.let { runCatching { resolver.delete(it,null,null) } }
             partial.delete();edited.delete()
