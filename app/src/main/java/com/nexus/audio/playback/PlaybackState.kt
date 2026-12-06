@@ -1,6 +1,6 @@
 package com.nexus.audio.playback
 
-data class AudioTrack(val id: String, val title: String)
+data class AudioTrack(val id: String, val title: String, val artist: String = "", val uri: String? = null, val modified: Long = 0L)
 enum class RepeatSetting { OFF, ALL, ONE;
     fun next(): RepeatSetting = entries[(ordinal + 1) % entries.size]
 }
@@ -22,7 +22,10 @@ data class PlaybackState(
     val shuffle: Boolean = false,
     val repeat: RepeatSetting = RepeatSetting.OFF,
     val error: String? = null,
-    val connected: Boolean = false
+    val connected: Boolean = false,
+    val sleepRemainingMs: Long = 0L,
+    val album: String = "",
+    val details: AudioDetails = AudioDetails()
 ) {
     val hasTrack: Boolean get() = index in queue.indices
 }
