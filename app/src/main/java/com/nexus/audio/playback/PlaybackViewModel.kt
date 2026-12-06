@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import androidx.annotation.OptIn
 import androidx.lifecycle.AndroidViewModel
@@ -37,6 +38,38 @@ class PlaybackViewModel(private val app: Application) : AndroidViewModel(app) {
     private var closed = false
     private var importJob: Job? = null
     private var error: String? = null
+    private var detailsSource: Pair<String?, Long>? = null
+    private var details = AudioDetails()
+    private var detailsJob: Job? = null
+    fun startSleepTimer(minutes: Int) {
+        if (controller != null) { SleepTimer.start(minutes); publish() }
+    }
+    fun cancelSleepTimer() { SleepTimer.cancel(); publish() }
+    fun playNext(id: String) = withPlayer { p ->
+        val index = (0 until p.mediaItemCount).firstOrNull { p.getMediaItemAt(it).mediaId == id } ?: return@withPlayer
+        val current = p.currentMediaItemIndex
+        if (index != current) {
+            val target = if (index < current) current else current + 1
+            p.moveMediaItem(index, target.coerceIn(0, p.mediaItemCount - 1))
+        }
+    }
+    fun selectTrack(id: String) = withPlayer { p ->
+        val index = (0 until p.mediaItemCount).firstOrNull { p.getMediaItemAt(it).mediaId == id } ?: return@withPlayer
+        p.seekToDefaultPosition(index)
+        if (p.playbackState == Player.STATE_IDLE) p.prepare()
+        error = null
+        p.play()
+    }
+    fun removeTrack(id: String) = withPlayer { p ->
+        val index = (0 until p.mediaItemCount).firstOrNull { p.getMediaItemAt(it).mediaId == id } ?: return@withPlayer
+        p.removeMediaItem(index)
+        if (p.mediaItemCount == 0) { p.pause(); error = null; SleepTimer.cancel() }
+    }
+    fun moveTrack(id: String, delta: Int) = withPlayer { p ->
+        val index = (0 until p.mediaItemCount).firstOrNull { p.getMediaItemAt(it).mediaId == id } ?: return@withPlayer
+        val target = index + delta
+        if (target in 0 until p.mediaItemCount) p.moveMediaItem(index, target)
+    }
     private var pending: ((MediaController) -> Unit)? = null
     private val ticker = object : Runnable {
         override fun run() {
@@ -180,7 +213,7 @@ class PlaybackViewModel(private val app: Application) : AndroidViewModel(app) {
     fun move(index: Int, target: Int) = withPlayer { p ->
         if (index in 0 until p.mediaItemCount && target in 0 until p.mediaItemCount) p.moveMediaItem(index, target)
     }
-    fun clear() { importJob?.cancel(); withPlayer { p -> p.pause(); p.clearMediaItems(); error = null } }
+    fun clear() { importJob?.cancel(); withPlayer { p -> p.pause(); p.clearMediaItems(); error = null; SleepTimer.cancel() } }
     fun toggleShuffle() = withPlayer { p -> p.shuffleModeEnabled = !p.shuffleModeEnabled }
     fun cycleRepeat() = withPlayer { p ->
         p.repeatMode = when (p.repeatMode) {
@@ -201,11 +234,25 @@ class PlaybackViewModel(private val app: Application) : AndroidViewModel(app) {
         }
         val queue = (0 until p.mediaItemCount).map { i ->
             val item = p.getMediaItemAt(i)
-            AudioTrack(item.mediaId, item.mediaMetadata.title?.toString() ?: "Local audio")
+            AudioTrack(item.mediaId, item.mediaMetadata.title?.toString() ?: "Local audio", item.mediaMetadata.artist?.toString().orEmpty(), item.sourceUri(), item.mediaMetadata.extras?.getLong(ARTWORK_VERSION) ?: 0L)
         }
         val index = if (queue.isEmpty()) -1 else p.currentMediaItemIndex
         val metadata = p.mediaMetadata
         val current = p.currentMediaItem
+        val sourceKey = current?.sourceUri() to (current?.mediaMetadata?.extras?.getLong(ARTWORK_VERSION) ?: 0L)
+        if (sourceKey != detailsSource) {
+            detailsSource = sourceKey
+            detailsJob?.cancel()
+            details = AudioDetails()
+            sourceKey.first?.let { uri ->
+                detailsJob = viewModelScope.launch {
+                    val result = try { readAudioDetails(app, uri) }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (_: Exception) { AudioDetails() }
+                    if (detailsSource == sourceKey) { details = result; publish() }
+                }
+            }
+        }
         val duration = p.duration.takeIf { it > 0 } ?: 0L
         mutableState.value = PlaybackState(
             queue = queue, index = index,
@@ -222,13 +269,16 @@ class PlaybackViewModel(private val app: Application) : AndroidViewModel(app) {
                 Player.REPEAT_MODE_ALL -> RepeatSetting.ALL
                 Player.REPEAT_MODE_ONE -> RepeatSetting.ONE
                 else -> RepeatSetting.OFF
-            }, error = error ?: p.playerError?.let { "Unable to play this file (" + it.errorCodeName + ")." }, connected = true
+            }, error = error ?: p.playerError?.let { "Unable to play this file (" + it.errorCodeName + ")." }, connected = true,
+            sleepRemainingMs = remainingSleepMs(SleepTimer.state.value, SystemClock.elapsedRealtime()),
+            album = metadata.albumTitle?.toString().orEmpty(), details = details
         )
     }
     override fun onCleared() {
         closed = true
         importJob?.cancel()
         pending = null
+        detailsJob?.cancel()
         handler.removeCallbacksAndMessages(null)
         controller?.removeListener(playerListener)
         controller = null
