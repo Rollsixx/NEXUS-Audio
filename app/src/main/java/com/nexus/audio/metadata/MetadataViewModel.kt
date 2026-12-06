@@ -25,10 +25,11 @@ class MetadataViewModel(app:Application):AndroidViewModel(app) {
         }
     }
     fun read(track:LibraryTrack?)=run {
+        mutable.value=mutable.value.copy(tags=emptyMap(),loadedUri=null,cover=null)
         val tags=withContext(Dispatchers.IO){track?.let(repo::read).orEmpty()}
         mutable.value=mutable.value.copy(tags=tags,loadedUri=track?.uri,cover=null)
     }
-    fun loadCover(uri:Uri)=run { val cover=withContext(Dispatchers.IO){repo.artwork(uri)};mutable.value=mutable.value.copy(cover=cover) }
+    fun loadCover(uri:Uri)=run { mutable.value=mutable.value.copy(cover=null); val cover=withContext(Dispatchers.IO){repo.artwork(uri)};mutable.value=mutable.value.copy(cover=cover) }
     fun save(tracks:List<LibraryTrack>,changes:TagChanges,name:String?,refresh:()->Unit)=run {
         val results=withContext(Dispatchers.IO) {
             tracks.distinctBy { it.uri }.take(50).map { t ->
