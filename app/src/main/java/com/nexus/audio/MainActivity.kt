@@ -3,6 +3,10 @@ package com.nexus.audio
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.ViewModelProvider
+import com.nexus.audio.playback.PlaybackViewModel
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
@@ -21,6 +25,9 @@ import androidx.compose.ui.unit.dp
 import com.nexus.audio.ui.*
 
 class MainActivity : ComponentActivity() {
+    private val playback by lazy { ViewModelProvider(this)[PlaybackViewModel::class.java] }
+    override fun onStart() { super.onStart(); playback.setForeground(true) }
+    override fun onStop() { if (!isChangingConfigurations) playback.setForeground(false); super.onStop() }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -29,14 +36,19 @@ class MainActivity : ComponentActivity() {
             NexusTheme {
                 var showMini by remember { mutableStateOf(prefs.getBoolean("show_mini", true)) }
                 var motion by remember { mutableStateOf(prefs.getBoolean("motion", true)) }
-                NexusApp(showMini, { showMini = it; prefs.edit().putBoolean("show_mini", it).apply() },
+                NexusApp(playback, showMini, { showMini = it; prefs.edit().putBoolean("show_mini", it).apply() },
                     motion, { motion = it; prefs.edit().putBoolean("motion", it).apply() })
             }
         }
     }
 }
 
-@Composable private fun NexusApp(showMini: Boolean, onMini: (Boolean) -> Unit, motion: Boolean, onMotion: (Boolean) -> Unit) {
+@Composable private fun NexusApp(playback: PlaybackViewModel, showMini: Boolean, onMini: (Boolean) -> Unit, motion: Boolean, onMotion: (Boolean) -> Unit) {
+    val audio by playback.state.collectAsState()
+    val openTracks = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> playback.importTracks(uris) }
+    val appendTracks = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> playback.importTracks(uris, append = true) }
+    val pick: () -> Unit = { openTracks.launch(arrayOf("audio/*")) }
+    val append: () -> Unit = { appendTracks.launch(arrayOf("audio/*")) }
     var tab by rememberSaveable { mutableStateOf(Destination.HOME) }
     var playerOpen by rememberSaveable { mutableStateOf(false) }
     val nav = NavigationState(tab, playerOpen)
@@ -55,7 +67,7 @@ class MainActivity : ComponentActivity() {
         bottomBar = {
             if (!playerOpen) {
                 Column {
-                    if (showMini) MiniPlayer { navigate(Destination.PLAYER) }
+                    if (showMini) MiniPlayer(audio, playback::togglePlay) { navigate(Destination.PLAYER) }
                     HorizontalDivider(color = Line)
                     NavigationBar(containerColor = Obsidian, tonalElevation = 0.dp) {
                         mainDestinations.forEach { destination ->
@@ -75,11 +87,11 @@ class MainActivity : ComponentActivity() {
         Crossfade(targetState = nav.current, modifier = Modifier.fillMaxSize().padding(padding),
             animationSpec = tween(durationMillis = if (motion) 180 else 0), label = "navigation") { route ->
             when (route) {
-                Destination.HOME -> HomeScreen({ navigate(Destination.LIBRARY) }, { navigate(Destination.PLAYER) })
-                Destination.LIBRARY -> LibraryScreen()
+                Destination.HOME -> HomeScreen(audio, { navigate(Destination.LIBRARY) }, { navigate(Destination.PLAYER) }, pick)
+                Destination.LIBRARY -> LibraryScreen(audio, playback, pick, append)
                 Destination.LAB -> LabScreen()
                 Destination.SETTINGS -> SettingsScreen(showMini, onMini, motion, onMotion)
-                Destination.PLAYER -> PlayerScreen({ back() }, { navigate(Destination.LIBRARY) })
+                Destination.PLAYER -> PlayerScreen(audio, playback, { back() }, { navigate(Destination.LIBRARY) }, pick, append)
             }
         }
     }
