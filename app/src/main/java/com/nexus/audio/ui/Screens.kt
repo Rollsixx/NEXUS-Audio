@@ -50,7 +50,7 @@ import com.nexus.audio.library.LibraryArtwork
     val fraction = if (audio.durationMs > 0) (audio.positionMs.toDouble() / audio.durationMs).toFloat().coerceIn(0f, 1f) else 0f
     ScreenColumn {
         TextButton(onClick = onBack) { Text("‹  Back") }
-        PageHeader("PLAYER", "Now Playing", if (audio.buffering) "Buffering" else if (audio.playing) "Playing" else if (audio.hasTrack) "Paused" else "No track selected")
+        PageHeader("PLAYER", "Now Playing", if (!audio.connected) "Connecting to playback service" else if (audio.buffering) "Buffering" else if (audio.playing) "Playing" else if (audio.hasTrack) "Paused" else "No track selected")
         LibraryArtwork(audio.currentUri, Modifier.fillMaxWidth().aspectRatio(1f), audio.artworkVersion)
         Text(audio.title.ifBlank { "Nothing playing" }, style = MaterialTheme.typography.headlineMedium)
         Text(audio.artist.ifBlank { if (audio.hasTrack) "Local audio" else "Open an audio file to listen." }, color = Muted)
@@ -144,8 +144,8 @@ import com.nexus.audio.library.LibraryArtwork
         SectionTitle("About")
         NexusPanel {
             Text("NEXUS Audio", style = MaterialTheme.typography.titleLarge)
-            Text("0.4.0 · Music library build", color = Violet)
-            Text("Offline-first. No account or ads. Local playback is available. Background media sessions and advanced audio processing are planned for later phases.", color = Muted)
+            Text("0.5.0 · Background playback build", color = Violet)
+            Text("Offline-first. No account or ads. Local playback is available. Background playback uses Android media controls. Advanced audio processing is planned for later phases.", color = Muted)
         }
     }
 }
@@ -155,7 +155,7 @@ import com.nexus.audio.library.LibraryArtwork
             LibraryArtwork(audio.currentUri, Modifier.size(44.dp), audio.artworkVersion)
             Column(Modifier.weight(1f)) {
                 Text(audio.title.ifBlank { "Nothing playing" }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(if (audio.buffering) "Buffering" else if (audio.playing) "Playing" else "Open player", color = Muted, style = MaterialTheme.typography.labelSmall)
+                Text(if (!audio.connected) "Connecting to playback service" else if (audio.buffering) "Buffering" else if (audio.playing) "Playing" else "Open player", color = Muted, style = MaterialTheme.typography.labelSmall)
             }
             if (audio.hasTrack) TextButton(onClick = onToggle) { Text(if (audio.playRequested) "Pause" else "Play") }
             Text("›", color = Violet, style = MaterialTheme.typography.headlineMedium)
