@@ -86,7 +86,7 @@ import com.nexus.audio.library.LibraryArtwork
         SectionTitle("About")
         NexusPanel {
             Text("NEXUS Audio", style = MaterialTheme.typography.titleLarge)
-            Text("0.7.0 · Playlist build", color = Violet)
+            Text("0.8.0 · Lyrics build", color = Violet)
             Text("Offline-first. No account or ads. Local playback is available. Background playback uses Android media controls. Advanced audio processing is planned for later phases.", color = Muted)
         }
     }
