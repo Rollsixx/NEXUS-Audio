@@ -16,9 +16,13 @@ import androidx.compose.ui.unit.dp
 import com.nexus.audio.library.*
 import com.nexus.audio.playback.PlaybackViewModel
 import com.nexus.audio.playlist.*
+import com.nexus.audio.metadata.MetadataViewModel
 import com.nexus.audio.playback.formatPlaybackTime
 
-@Composable fun MusicLibraryScreen(state: LibraryState, library: LibraryViewModel, playback: PlaybackViewModel, onPermission: () -> Unit, onPick: () -> Unit, playlists: PlaylistViewModel, playlistState: PlaylistState) {
+@Composable fun MusicLibraryScreen(state: LibraryState, library: LibraryViewModel, playback: PlaybackViewModel, onPermission: () -> Unit, onPick: () -> Unit, playlists: PlaylistViewModel, playlistState: PlaylistState, metadata: MetadataViewModel) {
+    var editTracks by remember { mutableStateOf<List<LibraryTrack>?>(null) }
+    var backupsOpen by rememberSaveable { mutableStateOf(false) }
+    val metadataState by metadata.state.collectAsState()
     var playlistOpen by rememberSaveable { mutableStateOf(false) }
     var addUris by remember { mutableStateOf<List<String>?>(null) }
     if (playlistOpen) {
@@ -50,6 +54,9 @@ import com.nexus.audio.playback.formatPlaybackTime
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(onClick = { playlistOpen = true }) { Text("Playlists & Favorites") }
+            }
+            Row {
+                TextButton(onClick = { backupsOpen = true }, enabled = !metadataState.busy) { Text("Metadata backups") }
             }
         }
         if (!state.authorized) {
@@ -95,12 +102,14 @@ import com.nexus.audio.playback.formatPlaybackTime
                         OutlinedButton(onClick = { playback.playLibrary(shown, append = true) }, enabled = shown.isNotEmpty()) { Text("Add all") }
                     }
                     TextButton(onClick = { addUris = shown.map { it.uri } }, enabled = shown.isNotEmpty() && !playlistState.loading) { Text("Save collection to playlist") }
+                    TextButton(onClick = { editTracks = shown }, enabled = shown.isNotEmpty() && shown.size <= 50 && !metadataState.busy) { Text("Batch edit metadata (" + shown.size + ")") }
+                    if (shown.size > 50) Text("Filter to 50 tracks or fewer for batch editing.", color = Muted)
                 }
                 if (shown.isEmpty() && !state.loading) item { EmptyPanel("No matching tracks", "Refresh the library or change your search and filters.") }
                 items(shown, key = { it.uri }) { track ->
                     LibraryTrackRow(track, hiddenOnly, onPlay = { playback.playLibrary(shown, startUri = track.uri) },
                         onAdd = { playback.playLibrary(listOf(track), append = true) }, onHide = { library.setHidden(track.uri, !hiddenOnly) },
-                        onDetails = { detail = track }, favorite = track.uri in playlistState.favorites,
+                        onDetails = { detail = track }, onEdit = { if (!metadataState.busy) editTracks = listOf(track) }, favorite = track.uri in playlistState.favorites,
                         onFavorite = { playlists.toggleFavorite(track.uri) }, onPlaylist = { addUris = listOf(track.uri) })
                 }
             } else {
@@ -121,6 +130,8 @@ import com.nexus.audio.playback.formatPlaybackTime
             }
         }
     }
+    editTracks?.let { MetadataEditor(it, metadata, playback, library::refresh) { editTracks = null } }
+    if (backupsOpen) MetadataBackups(metadata) { backupsOpen = false }
     addUris?.let { AddPlaylistDialog(it, playlists, playlistState) { addUris = null } }
     detail?.let { track ->
         AlertDialog(onDismissRequest = { detail = null }, title = { Text(track.title) }, text = {
@@ -137,7 +148,7 @@ import com.nexus.audio.playback.formatPlaybackTime
     }
 }
 
-@Composable private fun LibraryTrackRow(track: LibraryTrack, hidden: Boolean, onPlay: () -> Unit, onAdd: () -> Unit, onHide: () -> Unit, onDetails: () -> Unit, favorite: Boolean, onFavorite: () -> Unit, onPlaylist: () -> Unit) {
+@Composable private fun LibraryTrackRow(track: LibraryTrack, hidden: Boolean, onPlay: () -> Unit, onAdd: () -> Unit, onHide: () -> Unit, onDetails: () -> Unit, onEdit: () -> Unit, favorite: Boolean, onFavorite: () -> Unit, onPlaylist: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Surface(color = Panel, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) {
         Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -153,6 +164,7 @@ import com.nexus.audio.playback.formatPlaybackTime
                     DropdownMenuItem(text = { Text("Add to queue") }, onClick = { menu = false; onAdd() })
                     DropdownMenuItem(text = { Text(if (favorite) "Remove favorite" else "Add favorite") }, onClick = { menu = false; onFavorite() })
                     DropdownMenuItem(text = { Text("Add to playlist") }, onClick = { menu = false; onPlaylist() })
+                    DropdownMenuItem(text = { Text("Edit metadata / rename") }, onClick = { menu = false; onEdit() })
                     DropdownMenuItem(text = { Text("Details") }, onClick = { menu = false; onDetails() })
                     DropdownMenuItem(text = { Text(if (hidden) "Restore to library" else "Hide from library") }, onClick = { menu = false; onHide() })
                 }
