@@ -47,11 +47,9 @@ class PlaybackViewModel(private val app: Application) : AndroidViewModel(app) {
     fun cancelSleepTimer() { SleepTimer.cancel(); publish() }
     fun playNext(id: String) = withPlayer { p ->
         val index = (0 until p.mediaItemCount).firstOrNull { p.getMediaItemAt(it).mediaId == id } ?: return@withPlayer
-        val current = p.currentMediaItemIndex
-        if (index != current) {
-            val target = if (index < current) current else current + 1
-            p.moveMediaItem(index, target.coerceIn(0, p.mediaItemCount - 1))
-        }
+        if (p.shuffleModeEnabled || p.repeatMode == Player.REPEAT_MODE_ONE) return@withPlayer
+        val target = playNextTarget(index, p.currentMediaItemIndex, p.mediaItemCount) ?: return@withPlayer
+        if (target != index) p.moveMediaItem(index, target)
     }
     fun selectTrack(id: String) = withPlayer { p ->
         val index = (0 until p.mediaItemCount).firstOrNull { p.getMediaItemAt(it).mediaId == id } ?: return@withPlayer
