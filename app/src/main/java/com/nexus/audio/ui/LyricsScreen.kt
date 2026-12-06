@@ -32,7 +32,7 @@ import com.nexus.audio.playback.*
     LaunchedEffect(uri) { model.select(uri) }
     val current = state.takeIf { it.uri == uri }
     val lyrics = current?.lyrics
-    val active = lyrics?.activeIndex(audio.positionMs,current.offsetMs) ?: -1
+    val active = lyrics?.activeIndex(audio.positionMs,current?.offsetMs ?: 0) ?: -1
     val list = rememberLazyListState()
     var follow by rememberSaveable { mutableStateOf(true) }
     var target by rememberSaveable { mutableStateOf<String?>(null) }
@@ -76,20 +76,20 @@ import com.nexus.audio.playback.*
                     }
                 } else {
                     Row(verticalAlignment=Alignment.CenterVertically) {
-                        Text(current.source + if(lyrics.synchronized) " · Synced" else " · Plain text",color=Muted,modifier=Modifier.weight(1f))
+                        Text(current?.source.orEmpty() + if(lyrics.synchronized) " · Synced" else " · Plain text",color=Muted,modifier=Modifier.weight(1f))
                         if(lyrics.synchronized) FilterChip(selected=follow,onClick={follow=!follow},label={Text("Follow")})
                     }
                     LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=list,verticalArrangement=Arrangement.spacedBy(18.dp),contentPadding=PaddingValues(vertical=28.dp)) {
                         itemsIndexed(lyrics.lines) { i,line ->
                             val selected=i==active
-                            val wordPosition=audio.positionMs+lyrics.offsetMs+current.offsetMs
+                            val wordPosition=audio.positionMs+lyrics.offsetMs+(current?.offsetMs ?: 0)
                             val text=if(selected && line.words.isNotEmpty()) buildAnnotatedString {
                                 line.words.forEach { word -> withStyle(SpanStyle(color=if(word.timeMs<=wordPosition) accent else Color.White)) { append(word.text) } }
                             } else buildAnnotatedString { append(line.text.ifBlank { "♪" }) }
                             Text(text,style=MaterialTheme.typography.headlineMedium,fontWeight=if(selected) FontWeight.Bold else FontWeight.Normal,
                                 color=if(selected) accent else if(lyrics.synchronized) Muted else Color.White,
                                 modifier=Modifier.fillMaxWidth().clickable(enabled=audio.seekable && line.timeMs!=null) {
-                                    lyrics.seekTime(i,current.offsetMs)?.let(playback::seek)
+                                    lyrics.seekTime(i,current?.offsetMs ?: 0)?.let(playback::seek)
                                 })
                         }
                     }
