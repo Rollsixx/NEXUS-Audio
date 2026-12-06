@@ -9,6 +9,8 @@ data class PlaybackState(
     val index: Int = -1,
     val title: String = "",
     val artist: String = "",
+    val currentUri: String? = null,
+    val artworkVersion: Long = 0L,
     val playing: Boolean = false,
     val playRequested: Boolean = false,
     val buffering: Boolean = false,
