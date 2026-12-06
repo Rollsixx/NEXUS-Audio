@@ -36,6 +36,7 @@ import com.nexus.audio.playlist.*
 }
 
 @Composable fun PlaylistScreen(collection: LibraryState, state: PlaylistState, model: PlaylistViewModel, playback: PlaybackViewModel, onBack: () -> Unit) {
+    val audio by playback.state.collectAsState()
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var order by rememberSaveable { mutableStateOf("Recent") }
@@ -126,7 +127,7 @@ import com.nexus.audio.playlist.*
                 }
                 if (current.uris.size != available.size) Text("Unavailable tracks are retained in the playlist but skipped during playback.", color = Muted)
             }
-            items(current.uris.filter { uri -> query.isBlank() || lookup[uri] in visible }, key = { it }) { uri ->
+            items(current.uris.filter { uri -> query.isBlank() || lookup[uri]?.let { it in visible } == true }, key = { it }) { uri ->
                 val track = lookup[uri]
                 var menu by remember { mutableStateOf(false) }
                 val position = current.uris.indexOf(uri)
@@ -142,7 +143,7 @@ import com.nexus.audio.playlist.*
                             TextButton(onClick = { menu = true }) { Text("More") }
                             DropdownMenu(expanded = menu,onDismissRequest = { menu = false }) {
                                 DropdownMenuItem(text = { Text("Add to queue") }, enabled = track != null, onClick = { menu = false; track?.let { playback.playLibrary(listOf(it), append = true) } })
-                                DropdownMenuItem(text = { Text("Play next") }, enabled = track != null && playback.canInsertNext(), onClick = { menu = false; track?.let { playback.insertNext(it) } })
+                                DropdownMenuItem(text = { Text("Play next") }, enabled = track != null && audio.connected && !audio.shuffle && audio.repeat != com.nexus.audio.playback.RepeatSetting.ONE, onClick = { menu = false; track?.let { playback.insertNext(it) } })
                                 if (current.id != RECENT_ID) {
                                     DropdownMenuItem(text = { Text("Move up") }, enabled = position > 0, onClick = { menu = false; model.move(current.id,uri,-1) })
                                     DropdownMenuItem(text = { Text("Move down") }, enabled = position < current.uris.lastIndex, onClick = { menu = false; model.move(current.id,uri,1) })
