@@ -10,11 +10,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
+import com.nexus.audio.playback.*
 
 @Composable fun ScreenColumn(content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(22.dp), content = content)
 }
-@Composable fun HomeScreen(onLibrary: () -> Unit, onPlayer: () -> Unit) {
+@Composable fun HomeScreen(audio: PlaybackState, onLibrary: () -> Unit, onPlayer: () -> Unit, onPick: () -> Unit) {
     ScreenColumn {
         PageHeader("N E X U S   /   A U D I O", "Your sound.", "A space for the music you own.")
         NexusPanel {
@@ -25,48 +27,97 @@ import androidx.compose.ui.unit.dp
                     Text("Offline listening, without distractions.", color = Muted)
                 }
             }
-            Button(onClick = onLibrary, modifier = Modifier.fillMaxWidth()) { Text("Explore library") }
+            Button(onClick = onPick, modifier = Modifier.fillMaxWidth()) { Text("Open audio files") }
+            OutlinedButton(onClick = onLibrary, modifier = Modifier.fillMaxWidth()) { Text("Explore library") }
         }
-        SectionTitle("Recently played")
-        EmptyPanel("Nothing played yet", "Your listening history will appear here once playback is available.")
+        SectionTitle("Current session")
+        if (audio.hasTrack) NexusPanel {
+            Text(audio.title, style = MaterialTheme.typography.titleMedium)
+            Text(if (audio.playing) "Playing" else "Paused", color = Muted)
+            TextButton(onClick = onPlayer) { Text("Open Now Playing") }
+        } else EmptyPanel("Nothing loaded", "Choose audio files to begin listening.")
         SectionTitle("Your listening space")
         NexusPanel {
             Text("Now Playing", style = MaterialTheme.typography.titleMedium)
-            Text("Open the player layout to explore the interface.", color = Muted)
+            Text("Control playback and manage your current queue.", color = Muted)
             OutlinedButton(onClick = onPlayer) { Text("Open player") }
         }
     }
 }
-@Composable fun LibraryScreen() {
+@Composable fun LibraryScreen(audio: PlaybackState, playback: PlaybackViewModel, onPick: () -> Unit, onAppend: () -> Unit) {
     var category by rememberSaveable { mutableStateOf(LibraryFilter.SONGS) }
     ScreenColumn {
-        PageHeader("COLLECTION", "Library", "Your local music, organized your way.")
+        PageHeader("COLLECTION", "Library", "Choose local audio files. Automatic indexing arrives in Phase 04.")
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LibraryFilter.entries.forEach { filter ->
                 FilterChip(selected = category == filter, onClick = { category = filter }, label = { Text(filter.label) })
             }
         }
-        EmptyPanel("No " + category.label.lowercase() + " yet", "Local library scanning and indexing arrive in Phase 04. No music files have been accessed.")
+        Button(onClick = onPick, modifier = Modifier.fillMaxWidth()) { Text("Open audio files") }
+        if (category == LibraryFilter.SONGS) {
+            QueuePanel(audio, playback, onAppend)
+        } else EmptyPanel("No indexed " + category.label.lowercase(), "Automatic library organization arrives in Phase 04.")
     }
 }
-@Composable fun PlayerScreen(onBack: () -> Unit, onLibrary: () -> Unit) {
+@Composable fun PlayerScreen(audio: PlaybackState, playback: PlaybackViewModel, onBack: () -> Unit, onLibrary: () -> Unit, onPick: () -> Unit, onAppend: () -> Unit) {
+    var drag by remember(audio.queue.getOrNull(audio.index)?.id) { mutableStateOf<Float?>(null) }
+    val fraction = if (audio.durationMs > 0) (audio.positionMs.toDouble() / audio.durationMs).toFloat().coerceIn(0f, 1f) else 0f
     ScreenColumn {
         TextButton(onClick = onBack) { Text("‹  Back") }
-        PageHeader("PLAYER", "Now Playing", "No track selected")
+        PageHeader("PLAYER", "Now Playing", if (audio.buffering) "Buffering" else if (audio.playing) "Playing" else if (audio.hasTrack) "Paused" else "No track selected")
         Artwork(Modifier.fillMaxWidth().aspectRatio(1f))
-        Text("Nothing playing", style = MaterialTheme.typography.headlineMedium)
-        Text("Select a local track when the playback engine is available.", color = Muted)
-        LinearProgressIndicator(progress = { 0f }, modifier = Modifier.fillMaxWidth())
+        Text(audio.title.ifBlank { "Nothing playing" }, style = MaterialTheme.typography.headlineMedium)
+        Text(audio.artist.ifBlank { if (audio.hasTrack) "Local audio" else "Open an audio file to listen." }, color = Muted)
+        Slider(value = drag ?: fraction, onValueChange = { drag = it }, onValueChangeFinished = {
+            drag?.let { playback.seek((it.toDouble() * audio.durationMs).toLong()) }
+            drag = null
+        }, enabled = audio.seekable, modifier = Modifier.fillMaxWidth())
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("0:00", color = Muted)
-            Text("0:00", color = Muted)
+            Text(formatPlaybackTime(drag?.let { (it.toDouble() * audio.durationMs).toLong() } ?: audio.positionMs), color = Muted)
+            Text(formatPlaybackTime(audio.durationMs), color = Muted)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = {}, enabled = false) { Text("Previous") }
-            Button(onClick = {}, enabled = false) { Text("Play") }
-            TextButton(onClick = {}, enabled = false) { Text("Next") }
+            TextButton(onClick = playback::previous, enabled = audio.canPrevious) { Text("Previous") }
+            Button(onClick = playback::togglePlay, enabled = audio.hasTrack) { Text(if (audio.playRequested) "Pause" else "Play") }
+            TextButton(onClick = playback::next, enabled = audio.canNext) { Text("Next") }
         }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = audio.shuffle, onClick = playback::toggleShuffle, label = { Text("Shuffle") })
+            FilterChip(selected = audio.repeat != RepeatSetting.OFF, onClick = playback::cycleRepeat, label = { Text("Repeat: " + audio.repeat.name.lowercase()) })
+        }
+        audio.error?.let { message ->
+            NexusPanel {
+                Text(message, color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = playback::retry) { Text("Retry") }
+            }
+        }
+        Button(onClick = onPick, modifier = Modifier.fillMaxWidth()) { Text(if (audio.hasTrack) "Replace queue" else "Open audio files") }
         OutlinedButton(onClick = onLibrary, modifier = Modifier.fillMaxWidth()) { Text("Browse library") }
+        QueuePanel(audio, playback, onAppend)
+    }
+}
+@Composable private fun QueuePanel(audio: PlaybackState, playback: PlaybackViewModel, onAppend: () -> Unit) {
+    SectionTitle("Playback queue · " + audio.queue.size)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilledTonalButton(onClick = onAppend) { Text("Add files") }
+        TextButton(onClick = playback::clear, enabled = audio.queue.isNotEmpty()) { Text("Clear") }
+    }
+    if (audio.queue.isEmpty()) EmptyPanel("Queue is empty", "Choose one or more audio files.")
+    audio.queue.forEachIndexed { index, track ->
+        key(track.id) {
+            NexusPanel {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (index == audio.index) "▶" else (index + 1).toString(), color = Violet)
+                    Text(track.title, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    TextButton(onClick = { playback.select(index) }) { Text("Play") }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = { playback.move(index, index - 1) }, enabled = index > 0) { Text("Up") }
+                    TextButton(onClick = { playback.move(index, index + 1) }, enabled = index < audio.queue.lastIndex) { Text("Down") }
+                    TextButton(onClick = { playback.remove(index) }) { Text("Remove") }
+                }
+            }
+        }
     }
 }
 @Composable fun LabScreen() {
@@ -107,19 +158,20 @@ import androidx.compose.ui.unit.dp
         SectionTitle("About")
         NexusPanel {
             Text("NEXUS Audio", style = MaterialTheme.typography.titleLarge)
-            Text("0.2.0 · Design system build", color = Violet)
-            Text("Offline-first. No account or ads. Playback and audio processing are not implemented in this build.", color = Muted)
+            Text("0.3.0 · Core playback build", color = Violet)
+            Text("Offline-first. No account or ads. Local playback is available. Background media sessions and advanced audio processing are planned for later phases.", color = Muted)
         }
     }
 }
-@Composable fun MiniPlayer(onOpen: () -> Unit) {
+@Composable fun MiniPlayer(audio: PlaybackState, onToggle: () -> Unit, onOpen: () -> Unit) {
     Surface(onClick = onOpen, color = Panel, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
         Row(Modifier.padding(10.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Artwork(Modifier.size(44.dp))
             Column(Modifier.weight(1f)) {
-                Text("Nothing playing", style = MaterialTheme.typography.titleMedium)
-                Text("Open player", color = Muted, style = MaterialTheme.typography.labelSmall)
+                Text(audio.title.ifBlank { "Nothing playing" }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (audio.buffering) "Buffering" else if (audio.playing) "Playing" else "Open player", color = Muted, style = MaterialTheme.typography.labelSmall)
             }
+            if (audio.hasTrack) TextButton(onClick = onToggle) { Text(if (audio.playRequested) "Pause" else "Play") }
             Text("›", color = Violet, style = MaterialTheme.typography.headlineMedium)
         }
     }
