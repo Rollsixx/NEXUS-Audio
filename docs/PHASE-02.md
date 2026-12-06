@@ -1,0 +1,3 @@
+# Phase 02 — Design System
+
+Version 0.2.0. AMOLED black, violet accents, Material 3 typography, reusable panels, artwork fallback, settings rows and page headers. Four main destinations: Home, Library, Audio Lab and Settings. Now Playing opens from Home or the mini-player and Back restores the previous tab. Library category chips filter the empty-state presentation. Mini-player visibility and transition preferences are stored locally. No actual playback, file scanning, DSP or listening history in this phase; unavailable controls are disabled or explicitly labeled. Four JVM navigation tests are included. Physical-device rendering and accessibility testing remain pending. CI status must be checked against the final commit.
