@@ -59,6 +59,11 @@ class PlaybackService : MediaSessionService() {
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         session = MediaSession.Builder(this, player).setSessionActivity(openApp).setCallback(object : MediaSession.Callback {
+            override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
+                if (controller.uid == applicationInfo.uid || controller.isTrusted)
+                    super.onConnect(session, controller)
+                else MediaSession.ConnectionResult.reject()
+
             override fun onAddMediaItems(mediaSession: MediaSession, controller: MediaSession.ControllerInfo,
                 mediaItems: List<MediaItem>): ListenableFuture<List<MediaItem>> {
                 if (controller.packageName != packageName || controller.uid != applicationInfo.uid)
