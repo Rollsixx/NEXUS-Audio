@@ -65,3 +65,29 @@ private object ArtworkLoader {
         else Image(loaded.asImageBitmap(), contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
     }
 }
+
+@Composable fun rememberArtworkAccent(uri: String?, modified: Long): androidx.compose.ui.graphics.Color {
+    val context = LocalContext.current.applicationContext
+    var accent by remember(uri, modified) { mutableStateOf(com.nexus.audio.ui.Violet) }
+    LaunchedEffect(uri, modified) {
+        val source = uri ?: return@LaunchedEffect
+        val bitmap = ArtworkLoader.load(context, source, modified) ?: return@LaunchedEffect
+        accent = withContext(Dispatchers.Default) {
+            val hsv = FloatArray(3)
+            val bins = FloatArray(24)
+            for (y in 0 until 12) for (x in 0 until 12) {
+                val pixel = bitmap.getPixel(x * (bitmap.width - 1) / 11, y * (bitmap.height - 1) / 11)
+                if (android.graphics.Color.alpha(pixel) < 128) continue
+                android.graphics.Color.colorToHSV(pixel, hsv)
+                if (hsv[1] > .22f && hsv[2] > .18f) {
+                    val bucket = (hsv[0] / 15f).toInt().coerceIn(0, 23)
+                    bins[bucket] += hsv[1] * hsv[2]
+                }
+            }
+            val best = bins.indices.maxByOrNull { bins[it] } ?: 0
+            if (bins[best] <= 0) com.nexus.audio.ui.Violet
+            else androidx.compose.ui.graphics.Color(android.graphics.Color.HSVToColor(floatArrayOf(best * 15f + 7.5f, .48f, 1f)))
+        }
+    }
+    return accent
+}
