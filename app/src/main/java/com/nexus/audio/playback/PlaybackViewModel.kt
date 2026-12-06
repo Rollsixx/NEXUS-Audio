@@ -171,6 +171,32 @@ class PlaybackViewModel(private val app: Application) : AndroidViewModel(app) {
         }
         load(items, unique.indexOfFirst { it.uri == startUri }.coerceAtLeast(0), append)
     }
+    fun playPlaylist(tracks: List<LibraryTrack>, shuffle: Boolean) {
+        val unique = tracks.distinctBy { it.uri }
+        if (unique.isEmpty()) return
+        importJob?.cancel()
+        val items = unique.map { t -> SavedTrack(UUID.randomUUID().toString(), t.uri, t.title, t.artist, t.album, t.modifiedSeconds).toMediaItem() }
+        withPlayer { p ->
+            error = null
+            p.shuffleModeEnabled = shuffle
+            p.setMediaItems(items, if (shuffle) items.indices.random() else 0, 0L)
+            p.prepare()
+            p.play()
+        }
+    }
+    fun canInsertNext(): Boolean = state.value.let { it.connected && !it.shuffle && it.repeat != RepeatSetting.ONE }
+    fun insertNext(t: LibraryTrack) {
+        val item = SavedTrack(UUID.randomUUID().toString(), t.uri, t.title, t.artist, t.album, t.modifiedSeconds).toMediaItem()
+        withPlayer { p ->
+            if (!p.shuffleModeEnabled && p.repeatMode != Player.REPEAT_MODE_ONE) {
+                if (p.mediaItemCount == 0) {
+                    p.setMediaItem(item)
+                    p.prepare()
+                    p.play()
+                } else p.addMediaItem((p.currentMediaItemIndex + 1).coerceIn(0, p.mediaItemCount), item)
+            }
+        }
+    }
     private fun load(items: List<MediaItem>, start: Int, append: Boolean) = withPlayer { player ->
         error = null
         if (append && player.mediaItemCount > 0) player.addMediaItems(items)
