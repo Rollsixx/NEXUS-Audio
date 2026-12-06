@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
 import com.nexus.audio.playback.*
+import com.nexus.audio.library.LibraryArtwork
 
 @Composable fun ScreenColumn(content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(22.dp), content = content)
@@ -44,28 +45,13 @@ import com.nexus.audio.playback.*
         }
     }
 }
-@Composable fun LibraryScreen(audio: PlaybackState, playback: PlaybackViewModel, onPick: () -> Unit, onAppend: () -> Unit) {
-    var category by rememberSaveable { mutableStateOf(LibraryFilter.SONGS) }
-    ScreenColumn {
-        PageHeader("COLLECTION", "Library", "Choose local audio files. Automatic indexing arrives in Phase 04.")
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LibraryFilter.entries.forEach { filter ->
-                FilterChip(selected = category == filter, onClick = { category = filter }, label = { Text(filter.label) })
-            }
-        }
-        Button(onClick = onPick, modifier = Modifier.fillMaxWidth()) { Text("Open audio files") }
-        if (category == LibraryFilter.SONGS) {
-            QueuePanel(audio, playback, onAppend)
-        } else EmptyPanel("No indexed " + category.label.lowercase(), "Automatic library organization arrives in Phase 04.")
-    }
-}
 @Composable fun PlayerScreen(audio: PlaybackState, playback: PlaybackViewModel, onBack: () -> Unit, onLibrary: () -> Unit, onPick: () -> Unit, onAppend: () -> Unit) {
     var drag by remember(audio.queue.getOrNull(audio.index)?.id) { mutableStateOf<Float?>(null) }
     val fraction = if (audio.durationMs > 0) (audio.positionMs.toDouble() / audio.durationMs).toFloat().coerceIn(0f, 1f) else 0f
     ScreenColumn {
         TextButton(onClick = onBack) { Text("‹  Back") }
         PageHeader("PLAYER", "Now Playing", if (audio.buffering) "Buffering" else if (audio.playing) "Playing" else if (audio.hasTrack) "Paused" else "No track selected")
-        Artwork(Modifier.fillMaxWidth().aspectRatio(1f))
+        LibraryArtwork(audio.currentUri, Modifier.fillMaxWidth().aspectRatio(1f), audio.artworkVersion)
         Text(audio.title.ifBlank { "Nothing playing" }, style = MaterialTheme.typography.headlineMedium)
         Text(audio.artist.ifBlank { if (audio.hasTrack) "Local audio" else "Open an audio file to listen." }, color = Muted)
         Slider(value = drag ?: fraction, onValueChange = { drag = it }, onValueChangeFinished = {
@@ -158,7 +144,7 @@ import com.nexus.audio.playback.*
         SectionTitle("About")
         NexusPanel {
             Text("NEXUS Audio", style = MaterialTheme.typography.titleLarge)
-            Text("0.3.0 · Core playback build", color = Violet)
+            Text("0.4.0 · Music library build", color = Violet)
             Text("Offline-first. No account or ads. Local playback is available. Background media sessions and advanced audio processing are planned for later phases.", color = Muted)
         }
     }
@@ -166,7 +152,7 @@ import com.nexus.audio.playback.*
 @Composable fun MiniPlayer(audio: PlaybackState, onToggle: () -> Unit, onOpen: () -> Unit) {
     Surface(onClick = onOpen, color = Panel, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
         Row(Modifier.padding(10.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Artwork(Modifier.size(44.dp))
+            LibraryArtwork(audio.currentUri, Modifier.size(44.dp), audio.artworkVersion)
             Column(Modifier.weight(1f)) {
                 Text(audio.title.ifBlank { "Nothing playing" }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(if (audio.buffering) "Buffering" else if (audio.playing) "Playing" else "Open player", color = Muted, style = MaterialTheme.typography.labelSmall)
