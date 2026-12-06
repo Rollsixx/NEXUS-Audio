@@ -24,6 +24,12 @@ class PlaybackService : MediaSessionService() {
     private lateinit var player: ExoPlayer
     private lateinit var store: SessionStore
     private val handler = Handler(Looper.getMainLooper())
+    private val sleepCheck = object : Runnable {
+        override fun run() {
+            if (SleepTimer.consumeExpired()) player.pause()
+            handler.postDelayed(this, 1000L)
+        }
+    }
     private val checkpoint = object : Runnable {
         override fun run() {
             if (player.isPlaying) store.save(player)
@@ -32,6 +38,7 @@ class PlaybackService : MediaSessionService() {
     }
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
+            if (SleepTimer.consumeExpired()) player.pause()
             if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION,
                 Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_PLAY_WHEN_READY_CHANGED,
                 Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_REPEAT_MODE_CHANGED, Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)) {
@@ -78,12 +85,15 @@ class PlaybackService : MediaSessionService() {
             }
         }).build()
         handler.postDelayed(checkpoint, 5000)
+        handler.post(sleepCheck)
     }
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
         if (controllerInfo.uid == applicationInfo.uid || controllerInfo.isTrusted) session else null
 
     override fun onDestroy() {
         handler.removeCallbacks(checkpoint)
+        handler.removeCallbacks(sleepCheck)
+        SleepTimer.cancel()
         if (::player.isInitialized) {
             player.removeListener(listener)
             store.save(player)
