@@ -38,7 +38,7 @@ import com.nexus.audio.playlist.*
 private data class CoverKey(val uri: String?, val modified: Long)
 
 @Composable fun PlayerScreen(audio: PlaybackState, playback: PlaybackViewModel, onBack: () -> Unit, onLibrary: () -> Unit, onPick: () -> Unit, onAppend: () -> Unit, motion: Boolean, playlists: PlaylistViewModel, playlistState: PlaylistState, indexed: Boolean) {
-    var addPlaylist by rememberSaveable { mutableStateOf(false) }
+    var playlistUri by rememberSaveable { mutableStateOf<String?>(null) }
     var queueOpen by rememberSaveable { mutableStateOf(false) }
     var timerOpen by rememberSaveable { mutableStateOf(false) }
     var infoOpen by rememberSaveable { mutableStateOf(false) }
@@ -117,7 +117,7 @@ private data class CoverKey(val uri: String?, val modified: Long)
                     OutlinedButton(onClick = { audio.currentUri?.let(playlists::toggleFavorite) }, enabled = !playlistState.loading, modifier = Modifier.weight(1f)) {
                         Text(if (audio.currentUri in playlistState.favorites) "♥ Favorite" else "♡ Favorite")
                     }
-                    OutlinedButton(onClick = { addPlaylist = true }, enabled = !playlistState.loading, modifier = Modifier.weight(1f)) { Text("Add to playlist") }
+                    OutlinedButton(onClick = { playlistUri = audio.currentUri }, enabled = !playlistState.loading, modifier = Modifier.weight(1f)) { Text("Add to playlist") }
                 }
             }
             if (audio.hasTrack) Text(audio.details.mime?.removePrefix("audio/")?.uppercase() ?: "Local audio", color = accent, style = MaterialTheme.typography.labelMedium)
@@ -126,7 +126,7 @@ private data class CoverKey(val uri: String?, val modified: Long)
             TextButton(onClick = onLibrary) { Text("Browse library") }
         }
     }
-    if (addPlaylist && indexed) audio.currentUri?.let { AddPlaylistDialog(listOf(it), playlists, playlistState) { addPlaylist = false } }
+    playlistUri?.let { AddPlaylistDialog(listOf(it), playlists, playlistState) { playlistUri = null } }
     if (queueOpen) QueueDialog(audio, playback, { queueOpen = false }, onAppend, onPick)
     if (timerOpen) SleepDialog(audio, playback, { timerOpen = false })
     if (infoOpen) AudioInfoDialog(audio, { infoOpen = false })
