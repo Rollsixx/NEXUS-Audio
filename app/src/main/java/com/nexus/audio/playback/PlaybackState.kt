@@ -21,7 +21,8 @@ data class PlaybackState(
     val canPrevious: Boolean = false,
     val shuffle: Boolean = false,
     val repeat: RepeatSetting = RepeatSetting.OFF,
-    val error: String? = null
+    val error: String? = null,
+    val connected: Boolean = false
 ) {
     val hasTrack: Boolean get() = index in queue.indices
 }
