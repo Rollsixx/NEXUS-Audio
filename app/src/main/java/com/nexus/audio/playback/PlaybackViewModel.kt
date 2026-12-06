@@ -45,7 +45,13 @@ class PlaybackViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
     private val playerListener = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) { publish() }
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) ||
+                (events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED) && player.playbackState == Player.STATE_READY)) {
+                if (player.playerError == null) error = null
+            }
+            publish()
+        }
         override fun onPlayerError(failure: PlaybackException) {
             error = "Unable to play this file (" + failure.errorCodeName + "). Try another track or retry."
             publish()
