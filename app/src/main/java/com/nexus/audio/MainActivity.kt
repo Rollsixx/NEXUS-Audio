@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
         bottomBar = {
             if (!playerOpen) {
                 Column {
-                    if (showMini) MiniPlayer(audio, playback::togglePlay) { navigate(Destination.PLAYER) }
+                    if (showMini) MiniPlayer(audio, playback::togglePlay, { navigate(Destination.PLAYER) }, playback::next)
                     HorizontalDivider(color = Line)
                     NavigationBar(containerColor = Obsidian, tonalElevation = 0.dp) {
                         mainDestinations.forEach { destination ->
@@ -97,7 +97,7 @@ class MainActivity : ComponentActivity() {
                 Destination.LIBRARY -> MusicLibraryScreen(collection, library, playback, { permission.launch(audioPermission()) }, pick)
                 Destination.LAB -> LabScreen()
                 Destination.SETTINGS -> SettingsScreen(showMini, onMini, motion, onMotion)
-                Destination.PLAYER -> PlayerScreen(audio, playback, { back() }, { navigate(Destination.LIBRARY) }, pick, append)
+                Destination.PLAYER -> PlayerScreen(audio, playback, { back() }, { navigate(Destination.LIBRARY) }, pick, append, motion)
             }
         }
     }
