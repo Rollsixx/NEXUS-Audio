@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import com.nexus.audio.library.LibraryTrack
 
 @OptIn(UnstableApi::class)
 class PlaybackViewModel(application: Application) : AndroidViewModel(application) {
@@ -85,6 +86,27 @@ class PlaybackViewModel(application: Application) : AndroidViewModel(application
             publish()
         }
     }
+    private val artworkVersions = mutableMapOf<String, Long>()
+    fun playLibrary(tracks: List<LibraryTrack>, startUri: String? = null, append: Boolean = false) {
+        if (tracks.isEmpty()) return
+        importJob?.cancel()
+        error = null
+        if (!append || player.mediaItemCount == 0) artworkVersions.clear()
+        tracks.forEach { artworkVersions[it.uri] = it.modifiedSeconds }
+        val items = tracks.distinctBy { it.uri }.map { track ->
+            MediaItem.Builder().setUri(Uri.parse(track.uri)).setMediaId(UUID.randomUUID().toString())
+                .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist)
+                    .setAlbumTitle(track.album).build()).build()
+        }
+        if (append && player.mediaItemCount > 0) player.addMediaItems(items)
+        else {
+            val start = tracks.distinctBy { it.uri }.indexOfFirst { it.uri == startUri }.coerceAtLeast(0)
+            player.setMediaItems(items, start, 0L)
+            player.prepare()
+            if (foreground) player.play()
+        }
+        publish()
+    }
     fun togglePlay() {
         if (player.mediaItemCount == 0) return
         if (player.playWhenReady && player.playbackState != Player.STATE_ENDED) player.pause()
@@ -145,6 +167,8 @@ class PlaybackViewModel(application: Application) : AndroidViewModel(application
             queue = queue, index = index,
             title = if (index in queue.indices) metadata.title?.toString() ?: queue[index].title else "",
             artist = if (index in queue.indices) metadata.artist?.toString().orEmpty() else "",
+            currentUri = player.currentMediaItem?.localConfiguration?.uri?.toString(),
+            artworkVersion = player.currentMediaItem?.localConfiguration?.uri?.toString()?.let { artworkVersions[it] } ?: 0L,
             playing = player.isPlaying, playRequested = player.playWhenReady && player.playbackState != Player.STATE_ENDED,
             buffering = player.playbackState == Player.STATE_BUFFERING,
             positionMs = if (queue.isEmpty()) 0L else player.currentPosition.coerceAtLeast(0L),
