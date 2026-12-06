@@ -2,30 +2,116 @@ package com.nexus.audio
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import com.nexus.audio.ui.*
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val prefs = getSharedPreferences("nexus_ui", MODE_PRIVATE)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFA78BFA), background = Color.Black, surface = Color(0xFF18181B))) {
-                Surface(modifier = Modifier.fillMaxSize(), color = Color.Black) {
-                    Column(modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("NEXUS AUDIO", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.height(12.dp))
-                        Text("Your Music. Your Sound.", color = Color.White)
-                        Spacer(Modifier.height(24.dp))
-                        Text("Foundation build • 0.1.0", color = Color.LightGray)
+            NexusTheme {
+                var showMini by remember { mutableStateOf(prefs.getBoolean("show_mini", true)) }
+                var motion by remember { mutableStateOf(prefs.getBoolean("motion", true)) }
+                NexusApp(showMini, { showMini = it; prefs.edit().putBoolean("show_mini", it).apply() },
+                    motion, { motion = it; prefs.edit().putBoolean("motion", it).apply() })
+            }
+        }
+    }
+}
+
+@Composable private fun NexusApp(showMini: Boolean, onMini: (Boolean) -> Unit, motion: Boolean, onMotion: (Boolean) -> Unit) {
+    var tab by rememberSaveable { mutableStateOf(Destination.HOME) }
+    var playerOpen by rememberSaveable { mutableStateOf(false) }
+    val nav = NavigationState(tab, playerOpen)
+    fun navigate(destination: Destination) {
+        val next = nav.select(destination)
+        tab = next.tab
+        playerOpen = next.playerOpen
+    }
+    fun back() {
+        val next = nav.back()
+        tab = next.tab
+        playerOpen = next.playerOpen
+    }
+    BackHandler(enabled = playerOpen || tab != Destination.HOME) { back() }
+    Scaffold(containerColor = Obsidian, contentWindowInsets = WindowInsets.safeDrawing,
+        bottomBar = {
+            if (!playerOpen) {
+                Column {
+                    if (showMini) MiniPlayer { navigate(Destination.PLAYER) }
+                    HorizontalDivider(color = Line)
+                    NavigationBar(containerColor = Obsidian, tonalElevation = 0.dp) {
+                        mainDestinations.forEach { destination ->
+                            NavigationBarItem(
+                                selected = tab == destination,
+                                onClick = { navigate(destination) },
+                                icon = { DestinationIcon(destination, tab == destination) },
+                                label = { Text(destination.label, maxLines = 1) },
+                                colors = NavigationBarItemDefaults.colors(selectedIconColor = Violet, selectedTextColor = Violet, indicatorColor = Raised, unselectedIconColor = Muted, unselectedTextColor = Muted)
+                            )
+                        }
                     }
                 }
+            }
+        }
+    ) { padding ->
+        Crossfade(targetState = nav.current, modifier = Modifier.fillMaxSize().padding(padding),
+            animationSpec = tween(durationMillis = if (motion) 180 else 0), label = "navigation") { route ->
+            when (route) {
+                Destination.HOME -> HomeScreen({ navigate(Destination.LIBRARY) }, { navigate(Destination.PLAYER) })
+                Destination.LIBRARY -> LibraryScreen()
+                Destination.LAB -> LabScreen()
+                Destination.SETTINGS -> SettingsScreen(showMini, onMini, motion, onMotion)
+                Destination.PLAYER -> PlayerScreen({ back() }, { navigate(Destination.LIBRARY) })
+            }
+        }
+    }
+}
+
+@Composable private fun DestinationIcon(destination: Destination, selected: Boolean) {
+    val color = if (selected) Violet else Muted
+    Canvas(Modifier.size(24.dp)) {
+        val u = size.width / 24f
+        fun line(x1: Float, y1: Float, x2: Float, y2: Float) {
+            drawLine(color, Offset(x1*u,y1*u), Offset(x2*u,y2*u), strokeWidth = 1.8f*u, cap = StrokeCap.Round)
+        }
+        when (destination) {
+            Destination.HOME -> {
+                val path = Path().apply { moveTo(3*u,11*u); lineTo(12*u,3*u); lineTo(21*u,11*u); lineTo(21*u,21*u); lineTo(15*u,21*u); lineTo(15*u,15*u); lineTo(9*u,15*u); lineTo(9*u,21*u); lineTo(3*u,21*u); close() }
+                drawPath(path,color,style=Stroke(1.8f*u))
+            }
+            Destination.LIBRARY -> {
+                line(5f,4f,5f,20f); line(10f,4f,10f,20f); line(15f,4f,15f,20f); line(18f,5f,22f,19f)
+            }
+            Destination.LAB -> {
+                line(4f,9f,4f,15f); line(8f,5f,8f,19f); line(12f,2f,12f,22f); line(16f,7f,16f,17f); line(20f,10f,20f,14f)
+            }
+            Destination.SETTINGS -> {
+                line(3f,6f,21f,6f); line(3f,12f,21f,12f); line(3f,18f,21f,18f)
+                listOf(Offset(8*u,6*u),Offset(16*u,12*u),Offset(10*u,18*u)).forEach { center ->
+                    drawCircle(Raised, 3*u, center); drawCircle(color, 3*u, center, style=Stroke(1.8f*u))
+                }
+            }
+            Destination.PLAYER -> {
+                val path = Path().apply { moveTo(7*u,4*u); lineTo(20*u,12*u); lineTo(7*u,20*u); close() }
+                drawPath(path,color)
             }
         }
     }
