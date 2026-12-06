@@ -166,6 +166,7 @@ private data class CoverKey(val uri: String?, val modified: Long)
                     TextButton(onClick = dismiss) { Text("Done") }
                 }
                 Text("${audio.queue.size} tracks · " + if (audio.shuffle) "Shuffle on" else "Queue order", color = Muted)
+                if (audio.shuffle || audio.repeat == RepeatSetting.ONE) Text("Turn off shuffle or repeat one to use Play next.", color = Muted, style = MaterialTheme.typography.bodyMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = append) { Text("Add files") }
                     TextButton(onClick = replace) { Text("Replace") }
@@ -186,7 +187,7 @@ private data class CoverKey(val uri: String?, val modified: Long)
                             Box {
                                 IconButton(onClick = { menu = true }, modifier = Modifier.semantics { contentDescription = "Queue actions for " + track.title }) { Text("⋮") }
                                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                    DropdownMenuItem(text = { Text("Play next") }, enabled = index != audio.index && !audio.shuffle, onClick = { menu = false; playback.playNext(track.id) })
+                                    DropdownMenuItem(text = { Text("Play next") }, enabled = index != audio.index && !audio.shuffle && audio.repeat != RepeatSetting.ONE, onClick = { menu = false; playback.playNext(track.id) })
                                     DropdownMenuItem(text = { Text("Move up") }, enabled = index > 0, onClick = { menu = false; playback.moveTrack(track.id, -1) })
                                     DropdownMenuItem(text = { Text("Move down") }, enabled = index < audio.queue.lastIndex, onClick = { menu = false; playback.moveTrack(track.id, 1) })
                                     DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; playback.removeTrack(track.id) })
