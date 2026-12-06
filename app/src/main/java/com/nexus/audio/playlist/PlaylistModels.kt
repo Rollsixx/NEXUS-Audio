@@ -28,6 +28,7 @@ internal fun matchM3u(lines: List<String>, tracks: List<LibraryTrack>): Playlist
     fun path(t: LibraryTrack): String = normalize(t.folder.trimEnd('/') + "/" + t.fileName)
     val byUri = tracks.associateBy { it.uri }
     val byPath = tracks.groupBy { path(it) }
+    val byFullPath = tracks.groupBy { normalize(m3uPath(it)) }
     val byName = tracks.groupBy { normalize(it.fileName) }
     val result = linkedSetOf<String>()
     var unmatched = 0
@@ -38,11 +39,15 @@ internal fun matchM3u(lines: List<String>, tracks: List<LibraryTrack>): Playlist
         val found = byUri[entry] ?: run {
             if (entry.contains("://") && !entry.startsWith("file://", ignoreCase = true)) null
             else {
-                val p = normalize(entry.removePrefix("file://"))
+                val p = normalize(if (entry.startsWith("file://", true)) entry.substring(7) else entry)
+                val full = byFullPath[p].orEmpty()
                 val exact = byPath[p].orEmpty()
-                val suffix = if (exact.isEmpty()) byPath.filterKeys { p.endsWith("/" + it) }.values.flatten() else exact
+                val suffix = if (full.isNotEmpty()) full else if (exact.isNotEmpty()) exact else {
+                    val segments = p.split('/')
+                    (1 until segments.size - 1).flatMap { i -> byPath[segments.drop(i).joinToString("/")].orEmpty() }.distinctBy { it.uri }
+                }
                 if (suffix.size == 1) suffix.first()
-                else if (suffix.isEmpty()) byName[p.substringAfterLast('/')].orEmpty().singleOrNull()
+                else if (suffix.isEmpty() && '/' !in p) byName[p].orEmpty().singleOrNull()
                 else null
             }
         }
@@ -51,7 +56,9 @@ internal fun matchM3u(lines: List<String>, tracks: List<LibraryTrack>): Playlist
     return PlaylistImport(result.toList(), unmatched, duplicates)
 }
 internal fun m3uPath(t: LibraryTrack): String {
-    val relative = t.folder.trim('/').takeUnless { it.isBlank() || it == "Unknown folder" }?.let { "$it/" }.orEmpty() + t.fileName
+    val folder = t.folder.trim('/')
+    if (folder.isBlank() || folder == "Unknown folder") return t.uri
+    val relative = "$folder/" + t.fileName
     return when {
         t.volume == "external_primary" -> "/storage/emulated/0/$relative"
         t.volume.matches(Regex("[A-Za-z0-9-]+")) && t.volume != "external" && t.volume != "internal" -> "/storage/${t.volume}/$relative"
