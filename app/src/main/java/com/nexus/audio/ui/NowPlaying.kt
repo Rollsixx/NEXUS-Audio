@@ -34,10 +34,12 @@ import com.nexus.audio.library.LibraryArtwork
 import com.nexus.audio.library.rememberArtworkAccent
 import com.nexus.audio.playback.*
 import com.nexus.audio.playlist.*
+import com.nexus.audio.lyrics.LyricsViewModel
 
 private data class CoverKey(val uri: String?, val modified: Long)
 
-@Composable fun PlayerScreen(audio: PlaybackState, playback: PlaybackViewModel, onBack: () -> Unit, onLibrary: () -> Unit, onPick: () -> Unit, onAppend: () -> Unit, motion: Boolean, playlists: PlaylistViewModel, playlistState: PlaylistState, indexed: Boolean) {
+@Composable fun PlayerScreen(audio: PlaybackState, playback: PlaybackViewModel, onBack: () -> Unit, onLibrary: () -> Unit, onPick: () -> Unit, onAppend: () -> Unit, motion: Boolean, playlists: PlaylistViewModel, playlistState: PlaylistState, indexed: Boolean, lyrics: LyricsViewModel) {
+    var lyricsOpen by rememberSaveable { mutableStateOf(false) }
     var playlistUri by rememberSaveable { mutableStateOf<String?>(null) }
     var queueOpen by rememberSaveable { mutableStateOf(false) }
     var timerOpen by rememberSaveable { mutableStateOf(false) }
@@ -123,6 +125,7 @@ private data class CoverKey(val uri: String?, val modified: Long)
             if (audio.hasTrack) Text(audio.details.mime?.removePrefix("audio/")?.uppercase() ?: "Local audio", color = accent, style = MaterialTheme.typography.labelMedium)
             audio.error?.let { message -> NexusPanel { Text(message, color = MaterialTheme.colorScheme.error); TextButton(onClick = playback::retry) { Text("Retry") } } }
             if (!audio.hasTrack) Button(onClick = onPick, modifier = Modifier.fillMaxWidth()) { Text("Open audio files") }
+            OutlinedButton(onClick = { lyricsOpen = true }, enabled = audio.hasTrack, modifier = Modifier.fillMaxWidth()) { Text("Lyrics") }
             TextButton(onClick = onLibrary) { Text("Browse library") }
         }
     }
@@ -130,6 +133,7 @@ private data class CoverKey(val uri: String?, val modified: Long)
     if (queueOpen) QueueDialog(audio, playback, { queueOpen = false }, onAppend, onPick)
     if (timerOpen) SleepDialog(audio, playback, { timerOpen = false })
     if (infoOpen) AudioInfoDialog(audio, { infoOpen = false })
+    if (lyricsOpen) LyricsScreen(audio, playback, lyrics, motion) { lyricsOpen = false }
 }
 
 @Composable private fun SleepDialog(audio: PlaybackState, playback: PlaybackViewModel, dismiss: () -> Unit) {
