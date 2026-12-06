@@ -45,67 +45,6 @@ import com.nexus.audio.library.LibraryArtwork
         }
     }
 }
-@Composable fun PlayerScreen(audio: PlaybackState, playback: PlaybackViewModel, onBack: () -> Unit, onLibrary: () -> Unit, onPick: () -> Unit, onAppend: () -> Unit) {
-    var drag by remember(audio.queue.getOrNull(audio.index)?.id) { mutableStateOf<Float?>(null) }
-    val fraction = if (audio.durationMs > 0) (audio.positionMs.toDouble() / audio.durationMs).toFloat().coerceIn(0f, 1f) else 0f
-    ScreenColumn {
-        TextButton(onClick = onBack) { Text("‹  Back") }
-        PageHeader("PLAYER", "Now Playing", if (!audio.connected) "Connecting to playback service" else if (audio.buffering) "Buffering" else if (audio.playing) "Playing" else if (audio.hasTrack) "Paused" else "No track selected")
-        LibraryArtwork(audio.currentUri, Modifier.fillMaxWidth().aspectRatio(1f), audio.artworkVersion)
-        Text(audio.title.ifBlank { "Nothing playing" }, style = MaterialTheme.typography.headlineMedium)
-        Text(audio.artist.ifBlank { if (audio.hasTrack) "Local audio" else "Open an audio file to listen." }, color = Muted)
-        Slider(value = drag ?: fraction, onValueChange = { drag = it }, onValueChangeFinished = {
-            drag?.let { playback.seek((it.toDouble() * audio.durationMs).toLong()) }
-            drag = null
-        }, enabled = audio.seekable, modifier = Modifier.fillMaxWidth())
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(formatPlaybackTime(drag?.let { (it.toDouble() * audio.durationMs).toLong() } ?: audio.positionMs), color = Muted)
-            Text(formatPlaybackTime(audio.durationMs), color = Muted)
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = playback::previous, enabled = audio.canPrevious) { Text("Previous") }
-            Button(onClick = playback::togglePlay, enabled = audio.hasTrack) { Text(if (audio.playRequested) "Pause" else "Play") }
-            TextButton(onClick = playback::next, enabled = audio.canNext) { Text("Next") }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = audio.shuffle, onClick = playback::toggleShuffle, label = { Text("Shuffle") })
-            FilterChip(selected = audio.repeat != RepeatSetting.OFF, onClick = playback::cycleRepeat, label = { Text("Repeat: " + audio.repeat.name.lowercase()) })
-        }
-        audio.error?.let { message ->
-            NexusPanel {
-                Text(message, color = MaterialTheme.colorScheme.error)
-                TextButton(onClick = playback::retry) { Text("Retry") }
-            }
-        }
-        Button(onClick = onPick, modifier = Modifier.fillMaxWidth()) { Text(if (audio.hasTrack) "Replace queue" else "Open audio files") }
-        OutlinedButton(onClick = onLibrary, modifier = Modifier.fillMaxWidth()) { Text("Browse library") }
-        QueuePanel(audio, playback, onAppend)
-    }
-}
-@Composable private fun QueuePanel(audio: PlaybackState, playback: PlaybackViewModel, onAppend: () -> Unit) {
-    SectionTitle("Playback queue · " + audio.queue.size)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilledTonalButton(onClick = onAppend) { Text("Add files") }
-        TextButton(onClick = playback::clear, enabled = audio.queue.isNotEmpty()) { Text("Clear") }
-    }
-    if (audio.queue.isEmpty()) EmptyPanel("Queue is empty", "Choose one or more audio files.")
-    audio.queue.forEachIndexed { index, track ->
-        key(track.id) {
-            NexusPanel {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(if (index == audio.index) "▶" else (index + 1).toString(), color = Violet)
-                    Text(track.title, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    TextButton(onClick = { playback.select(index) }) { Text("Play") }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = { playback.move(index, index - 1) }, enabled = index > 0) { Text("Up") }
-                    TextButton(onClick = { playback.move(index, index + 1) }, enabled = index < audio.queue.lastIndex) { Text("Down") }
-                    TextButton(onClick = { playback.remove(index) }) { Text("Remove") }
-                }
-            }
-        }
-    }
-}
 @Composable fun LabScreen() {
     ScreenColumn {
         PageHeader("SOUND CONTROL", "Audio Lab", "Precision listening and analysis.")
@@ -144,21 +83,32 @@ import com.nexus.audio.library.LibraryArtwork
         SectionTitle("About")
         NexusPanel {
             Text("NEXUS Audio", style = MaterialTheme.typography.titleLarge)
-            Text("0.5.0 · Background playback build", color = Violet)
+            Text("0.6.0 · Now Playing build", color = Violet)
             Text("Offline-first. No account or ads. Local playback is available. Background playback uses Android media controls. Advanced audio processing is planned for later phases.", color = Muted)
         }
     }
 }
-@Composable fun MiniPlayer(audio: PlaybackState, onToggle: () -> Unit, onOpen: () -> Unit) {
-    Surface(onClick = onOpen, color = Panel, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-        Row(Modifier.padding(10.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            LibraryArtwork(audio.currentUri, Modifier.size(44.dp), audio.artworkVersion)
-            Column(Modifier.weight(1f)) {
-                Text(audio.title.ifBlank { "Nothing playing" }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(if (!audio.connected) "Connecting to playback service" else if (audio.buffering) "Buffering" else if (audio.playing) "Playing" else "Open player", color = Muted, style = MaterialTheme.typography.labelSmall)
+@Composable fun MiniPlayer(audio: PlaybackState, onToggle: () -> Unit, onOpen: () -> Unit, onNext: () -> Unit) {
+    val accent = com.nexus.audio.library.rememberArtworkAccent(audio.currentUri, audio.artworkVersion)
+    val progress = if (audio.durationMs > 0) (audio.positionMs.toDouble() / audio.durationMs).toFloat().coerceIn(0f, 1f) else 0f
+    Surface(color = Panel, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Column {
+            Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).clickable(onClick = onOpen).padding(4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LibraryArtwork(audio.currentUri, Modifier.size(48.dp), audio.artworkVersion)
+                    Column(Modifier.weight(1f)) {
+                        Text(audio.title.ifBlank { "Nothing playing" }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (!audio.connected) "Connecting" else if (audio.buffering) "Buffering" else audio.artist.ifBlank { "Open player" }, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                IconButton(onClick = onToggle, enabled = audio.hasTrack, modifier = Modifier.semantics { contentDescription = if (audio.playRequested) "Pause" else "Play" }) {
+                    TransportGlyph(if (audio.playRequested) "pause" else "play", if (audio.hasTrack) accent else Muted)
+                }
+                IconButton(onClick = onNext, enabled = audio.canNext, modifier = Modifier.semantics { contentDescription = "Next track" }) {
+                    TransportGlyph("next", if (audio.canNext) accent else Muted)
+                }
             }
-            if (audio.hasTrack) TextButton(onClick = onToggle) { Text(if (audio.playRequested) "Pause" else "Play") }
-            Text("›", color = Violet, style = MaterialTheme.typography.headlineMedium)
+            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(2.dp), color = accent, trackColor = Raised)
         }
     }
 }
