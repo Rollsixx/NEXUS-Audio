@@ -15,9 +15,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexus.audio.library.*
 import com.nexus.audio.playback.PlaybackViewModel
+import com.nexus.audio.playlist.*
 import com.nexus.audio.playback.formatPlaybackTime
 
-@Composable fun MusicLibraryScreen(state: LibraryState, library: LibraryViewModel, playback: PlaybackViewModel, onPermission: () -> Unit, onPick: () -> Unit) {
+@Composable fun MusicLibraryScreen(state: LibraryState, library: LibraryViewModel, playback: PlaybackViewModel, onPermission: () -> Unit, onPick: () -> Unit, playlists: PlaylistViewModel, playlistState: PlaylistState) {
+    var playlistOpen by rememberSaveable { mutableStateOf(false) }
+    var addUris by remember { mutableStateOf<List<String>?>(null) }
+    if (playlistOpen) {
+        PlaylistScreen(state, playlistState, playlists, playback) { playlistOpen = false }
+        return
+    }
     var category by rememberSaveable { mutableStateOf(LibraryCategory.SONGS) }
     var sort by rememberSaveable { mutableStateOf(LibrarySort.TITLE) }
     var descending by rememberSaveable { mutableStateOf(false) }
@@ -40,6 +47,9 @@ import com.nexus.audio.playback.formatPlaybackTime
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { if (state.authorized) library.refresh() else onPermission() }) { Text(if (state.authorized) "Refresh" else "Allow audio access") }
                 OutlinedButton(onClick = onPick) { Text("Open files") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(onClick = { playlistOpen = true }) { Text("Playlists & Favorites") }
             }
         }
         if (!state.authorized) {
@@ -84,12 +94,14 @@ import com.nexus.audio.playback.formatPlaybackTime
                         Button(onClick = { playback.playLibrary(shown) }, enabled = shown.isNotEmpty()) { Text("Play all") }
                         OutlinedButton(onClick = { playback.playLibrary(shown, append = true) }, enabled = shown.isNotEmpty()) { Text("Add all") }
                     }
+                    TextButton(onClick = { addUris = shown.map { it.uri } }, enabled = shown.isNotEmpty() && !playlistState.loading) { Text("Save collection to playlist") }
                 }
                 if (shown.isEmpty() && !state.loading) item { EmptyPanel("No matching tracks", "Refresh the library or change your search and filters.") }
                 items(shown, key = { it.uri }) { track ->
                     LibraryTrackRow(track, hiddenOnly, onPlay = { playback.playLibrary(shown, startUri = track.uri) },
                         onAdd = { playback.playLibrary(listOf(track), append = true) }, onHide = { library.setHidden(track.uri, !hiddenOnly) },
-                        onDetails = { detail = track })
+                        onDetails = { detail = track }, favorite = track.uri in playlistState.favorites,
+                        onFavorite = { playlists.toggleFavorite(track.uri) }, onPlaylist = { addUris = listOf(track.uri) })
                 }
             } else {
                 if (groups.isEmpty() && !state.loading) item { EmptyPanel("No matching collections", "Try another search or refresh the library.") }
@@ -109,6 +121,7 @@ import com.nexus.audio.playback.formatPlaybackTime
             }
         }
     }
+    addUris?.let { AddPlaylistDialog(it, playlists, playlistState) { addUris = null } }
     detail?.let { track ->
         AlertDialog(onDismissRequest = { detail = null }, title = { Text(track.title) }, text = {
             Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -124,13 +137,13 @@ import com.nexus.audio.playback.formatPlaybackTime
     }
 }
 
-@Composable private fun LibraryTrackRow(track: LibraryTrack, hidden: Boolean, onPlay: () -> Unit, onAdd: () -> Unit, onHide: () -> Unit, onDetails: () -> Unit) {
+@Composable private fun LibraryTrackRow(track: LibraryTrack, hidden: Boolean, onPlay: () -> Unit, onAdd: () -> Unit, onHide: () -> Unit, onDetails: () -> Unit, favorite: Boolean, onFavorite: () -> Unit, onPlaylist: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Surface(color = Panel, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) {
         Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             LibraryArtwork(track.uri, Modifier.size(52.dp), track.modifiedSeconds)
             Column(Modifier.weight(1f)) {
-                Text(track.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text((if (favorite) "♥ " else "") + track.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(track.artist + " · " + formatPlaybackTime(track.durationMs), color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
             }
             TextButton(onClick = onPlay) { Text("Play") }
@@ -138,6 +151,8 @@ import com.nexus.audio.playback.formatPlaybackTime
                 TextButton(onClick = { menu = true }) { Text("More") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("Add to queue") }, onClick = { menu = false; onAdd() })
+                    DropdownMenuItem(text = { Text(if (favorite) "Remove favorite" else "Add favorite") }, onClick = { menu = false; onFavorite() })
+                    DropdownMenuItem(text = { Text("Add to playlist") }, onClick = { menu = false; onPlaylist() })
                     DropdownMenuItem(text = { Text("Details") }, onClick = { menu = false; onDetails() })
                     DropdownMenuItem(text = { Text(if (hidden) "Restore to library" else "Hide from library") }, onClick = { menu = false; onHide() })
                 }
