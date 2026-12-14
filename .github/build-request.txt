@@ -1,1 +1,1 @@
-NEXUS Audio 1.0.0 — final release preparation build request 2 (emulator install correction)
+NEXUS Audio 1.0.0 — final release preparation build request 3 (ephemeral smoke test key)
