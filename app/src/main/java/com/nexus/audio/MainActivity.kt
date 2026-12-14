@@ -12,6 +12,7 @@ import com.nexus.audio.library.audioPermission
 import com.nexus.audio.playlist.PlaylistViewModel
 import com.nexus.audio.lyrics.LyricsViewModel
 import com.nexus.audio.metadata.MetadataViewModel
+import com.nexus.audio.dsp.DspRuntime
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
@@ -35,12 +36,13 @@ class MainActivity : ComponentActivity() {
     private val lyrics by lazy { ViewModelProvider(this)[LyricsViewModel::class.java] }
     private val playlists by lazy { ViewModelProvider(this)[PlaylistViewModel::class.java] }
     private val library by lazy { ViewModelProvider(this)[LibraryViewModel::class.java] }
-    override fun onStart() { super.onStart(); playback.setForeground(true) }
+    override fun onStart() { super.onStart(); DspRuntime.foreground = true; playback.setForeground(true) }
     override fun onResume() { super.onResume(); library.refresh() }
-    override fun onStop() { if (!isChangingConfigurations) playback.setForeground(false); super.onStop() }
+    override fun onStop() { DspRuntime.foreground = false; if (!isChangingConfigurations) playback.setForeground(false); super.onStop() }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        DspRuntime.initialize(this)
         val prefs = getSharedPreferences("nexus_ui", MODE_PRIVATE)
         setContent {
             NexusTheme {
@@ -102,7 +104,7 @@ class MainActivity : ComponentActivity() {
             when (route) {
                 Destination.HOME -> HomeScreen(audio, { navigate(Destination.LIBRARY) }, { navigate(Destination.PLAYER) }, pick)
                 Destination.LIBRARY -> MusicLibraryScreen(collection, library, playback, { permission.launch(audioPermission()) }, pick, playlists, playlistState, metadata)
-                Destination.LAB -> LabScreen()
+                Destination.LAB -> DspLabScreen(audio.playing)
                 Destination.SETTINGS -> SettingsScreen(showMini, onMini, motion, onMotion)
                 Destination.PLAYER -> PlayerScreen(audio, playback, { back() }, { navigate(Destination.LIBRARY) }, pick, append, motion, playlists, playlistState, collection.tracks.any { it.uri == audio.currentUri }, lyrics)
             }
