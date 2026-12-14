@@ -69,7 +69,7 @@ internal class OutputInspector(private val context:Context):DefaultAudioSink.Aud
                 it.format.sampleRate.toString()+" Hz · "+encodingLabel(it.format.encoding)+" · "+it.format.channelCount+" ch"
             }.distinct()
         }.getOrDefault(emptyList()) else emptyList()
-        return OutputDevice(d.id,d.productName.toString(),kind,d.sampleRates.toList().sorted(),d.encodings.toList(),d.channelCounts.toList().sorted(),usb(d),formats)
+        return OutputDevice(d.id,d.productName.toString(),kind,d.sampleRates.toList().sorted(),d.encodings.toList(),d.channelCounts.toList().sorted(),usb(d),formats,kind+":"+d.productName+":"+d.address)
     }
     fun refresh() {
         if(!AudiophileRuntime.settings.value.unprocessed && preference!=null)clearPreference()
