@@ -13,7 +13,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -37,6 +36,7 @@ private fun listeningDate(ms:Long)=Instant.ofEpochMilli(ms).atZone(ZoneId.system
 @Composable fun ListeningScreen(back:()->Unit){
     val enabled by ListeningRuntime.enabled.collectAsState()
     val revision by ListeningRuntime.revision.collectAsState()
+    val clearing by ListeningRuntime.clearing.collectAsState()
     val storageError by ListeningRuntime.error.collectAsState()
     var period by rememberSaveable{mutableStateOf(ListeningPeriod.MONTH)}
     var summary by remember(period){mutableStateOf<ListeningSummary?>(null)}
@@ -70,7 +70,8 @@ private fun listeningDate(ms:Long)=Instant.ofEpochMilli(ms).atZone(ZoneId.system
         TextButton(onClick=back){Text("‹ Settings")}
         PageHeader("PRIVATE LISTENING INSIGHTS","Listening analytics","Your local playback history, entirely on this device.")
         NexusPanel{
-            SettingRow("Record listening history","Optional. Records track metadata and listening times only when enabled.",enabled){ListeningRuntime.setEnabled(it)}
+            if(clearing){LinearProgressIndicator(Modifier.fillMaxWidth());Text("Deleting history…",color=Muted)}
+            else SettingRow("Record listening history","Optional. Records track metadata and listening times only when enabled.",enabled){ListeningRuntime.setEnabled(it)}
             Text(if(enabled)"Tracking enabled" else "Tracking off · existing history retained",color=Violet)
             Text("A play is counted after 30 seconds of active playback or half the duration of a shorter track. A skip is an early manual transition after some listening. Pauses, buffering and seeks do not add track duration.",color=Muted)
             if(storageError!=null)Text(storageError.orEmpty(),color=MaterialTheme.colorScheme.error)
@@ -170,7 +171,7 @@ private fun listeningDate(ms:Long)=Instant.ofEpochMilli(ms).atZone(ZoneId.system
         NexusPanel{
             Text("Exports include all recorded history, track titles, artist/album names and timestamps, but not local file URIs. Choose where to save the report.",color=Muted)
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                OutlinedButton(onClick={csv.launch("nexus-listening-history.csv")},enabled=!exporting){Text("Export CSV")}
+                OutlinedButton(onClick={csv.launch("nexus-listening-history.csv")},enabled=!exporting && !clearing){Text("Export CSV")}
                 OutlinedButton(onClick={json.launch("nexus-listening-history.json")},enabled=!exporting){Text("Export JSON")}
             }
             if(exporting)LinearProgressIndicator(Modifier.fillMaxWidth())
