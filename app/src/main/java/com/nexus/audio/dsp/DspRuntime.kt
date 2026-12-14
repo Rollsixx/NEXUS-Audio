@@ -23,7 +23,8 @@ object DspRuntime {
             width=p.getFloat("width",1f),balance=p.getFloat("balance",0f),mono=p.getBoolean("mono",false),
             compressor=p.getBoolean("compressor",false),thresholdDb=p.getFloat("threshold",-18f),
             ratio=p.getFloat("ratio",3f),attackMs=p.getFloat("attack",15f),releaseMs=p.getFloat("release",150f),
-            limiter=p.getBoolean("limiter",true),ceilingDb=p.getFloat("ceiling",-1f)).sanitized()
+            limiter=p.getBoolean("limiter",true),ceilingDb=p.getFloat("ceiling",-1f),
+            eq=runCatching { EqJson.decode(org.json.JSONObject(p.getString("eq","{}") ?: "{}")) }.getOrDefault(EqSettings())).sanitized()
         initialized=true
     }
     @Synchronized fun update(context:Context,value:DspSettings) {
@@ -35,7 +36,7 @@ object DspRuntime {
             .putFloat("bass",s.bassDb).putFloat("width",s.width).putFloat("balance",s.balance).putBoolean("mono",s.mono)
             .putBoolean("compressor",s.compressor).putFloat("threshold",s.thresholdDb).putFloat("ratio",s.ratio)
             .putFloat("attack",s.attackMs).putFloat("release",s.releaseMs)
-            .putBoolean("limiter",s.limiter).putFloat("ceiling",s.ceilingDb).apply()
+            .putBoolean("limiter",s.limiter).putFloat("ceiling",s.ceilingDb).putString("eq",EqJson.encode(s.eq).toString()).apply()
     }
     internal fun publish(value:DspMeter){meterState.value=value}
     internal fun clearMeters(){meterState.value=DspMeter()}
