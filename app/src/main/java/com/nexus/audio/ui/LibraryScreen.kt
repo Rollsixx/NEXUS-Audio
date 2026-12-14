@@ -48,16 +48,16 @@ import com.nexus.audio.playback.formatPlaybackTime
     val source=state.tracks
     val hidden=state.hidden
     val authorized=state.authorized
-    val tracks by produceState(emptyList<LibraryTrack>(), source,hidden,query,hiddenOnly,sort,descending,authorized){
-        value=emptyList()
+    var tracks by remember(source,hidden,query,hiddenOnly,sort,descending,authorized){mutableStateOf(emptyList<LibraryTrack>())}
+    LaunchedEffect(source,hidden,query,hiddenOnly,sort,descending,authorized){
         if(authorized){
             if(query.isNotBlank())kotlinx.coroutines.delay(150)
-            value=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default){visibleTracks(source,query,hidden,hiddenOnly,sort,descending)}
+            tracks=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default){visibleTracks(source,query,hidden,hiddenOnly,sort,descending)}
         }
     }
-    val groups by produceState(emptyList<LibraryGroup>(),tracks,category){
-        value=emptyList()
-        value=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default){groupTracks(tracks,category)}
+    var groups by remember(tracks,category){mutableStateOf(emptyList<LibraryGroup>())}
+    LaunchedEffect(tracks,category){
+        groups=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default){groupTracks(tracks,category)}
     }
     val group = groups.firstOrNull { it.key == groupKey }
     val shown = if (!state.authorized) emptyList() else if (category == LibraryCategory.SONGS) tracks else group?.tracks.orEmpty()
