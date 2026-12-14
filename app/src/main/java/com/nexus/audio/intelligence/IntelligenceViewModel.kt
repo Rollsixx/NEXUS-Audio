@@ -17,6 +17,7 @@ class IntelligenceViewModel(private val app:Application):AndroidViewModel(app){
     private val mutable=MutableStateFlow(IntelligenceState())
     val state=mutable.asStateFlow()
     private var job:Job?=null
+    private val failedUris=mutableSetOf<String>()
     init{viewModelScope.launch{
         try{val data=withContext(Dispatchers.IO){store.read()};mutable.update{it.copy(features=data,loading=false)}}
         catch(e:CancellationException){throw e}
@@ -25,7 +26,7 @@ class IntelligenceViewModel(private val app:Application):AndroidViewModel(app){
     fun scan(tracks:List<LibraryTrack>,force:Boolean=false){
         if(mutable.value.loading || job?.isActive==true)return
         val existing=mutable.value.features
-        val targets=tracks.distinctBy{it.uri}.filter{force || existing[it.uri]?.matches(it.modifiedSeconds,it.sizeBytes)!=true}.take(100)
+        val targets=tracks.distinctBy{it.uri}.filter{force || existing[it.uri]?.matches(it.modifiedSeconds,it.sizeBytes)!=true}.sortedBy{it.uri in failedUris}.take(100)
         if(targets.isEmpty()){mutable.update{it.copy(message="No tracks need analysis")};return}
         mutable.update{it.copy(running=true,done=0,total=targets.size,failures=emptyList(),message=null)}
         job=viewModelScope.launch{
@@ -35,9 +36,10 @@ class IntelligenceViewModel(private val app:Application):AndroidViewModel(app){
                     mutable.update{it.copy(current=t.title)}
                     try{
                         val a=withContext(Dispatchers.IO){analyzeTrack(app,t).also{store.put(it)}}
+                        failedUris.remove(t.uri)
                         mutable.update{it.copy(features=it.features+(a.uri to a))}
                     }catch(e:CancellationException){throw e}
-                    catch(e:Exception){mutable.update{it.copy(failures=it.failures+(t.title+": "+(e.message ?: "Decode failed")))}}
+                    catch(e:Exception){failedUris.add(t.uri);mutable.update{it.copy(failures=it.failures+(t.title+": "+(e.message ?: "Decode failed")))}}
                     mutable.update{it.copy(done=it.done+1)}
                     yield()
                 }
@@ -51,7 +53,7 @@ class IntelligenceViewModel(private val app:Application):AndroidViewModel(app){
         if(mutable.value.running || mutable.value.loading)return
         mutable.update{it.copy(loading=true)}
         viewModelScope.launch{
-            try{withContext(Dispatchers.IO){store.clear()};mutable.update{it.copy(features=emptyMap(),message="Analysis cache cleared")}}
+            try{withContext(Dispatchers.IO){store.clear()};failedUris.clear();mutable.update{it.copy(features=emptyMap(),message="Analysis cache cleared")}}
             catch(e:CancellationException){throw e}
             catch(e:Exception){mutable.update{it.copy(message="Unable to clear cache")}}
             finally{mutable.update{it.copy(loading=false)}}
