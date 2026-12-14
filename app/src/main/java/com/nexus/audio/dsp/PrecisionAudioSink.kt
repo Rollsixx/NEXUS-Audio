@@ -11,6 +11,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.*
 import com.nexus.audio.studio.*
+import com.nexus.audio.performance.PerformanceRuntime
 
 /**
  * One input buffer maps to exactly one same-duration output buffer. Retain a
@@ -32,6 +33,11 @@ internal class PrecisionAudioSink(sink:AudioSink,private val inspector:OutputIns
     private val quantizer=PcmQuantizer()
     private var lastSettings:DspSettings?=null
     private var gain=1f
+    private var gainSmooth=0f
+    private val bypassMonitor=MonitorSettings()
+    private var cachedHp:HeadphoneState?=null
+    private var cachedRoute:String?=null
+    private var cachedCorrection:HeadphoneProfile?=null
     private var fft:Spectrum?=null
     private var meterCount=0L
     private var squares=0.0
@@ -66,11 +72,13 @@ internal class PrecisionAudioSink(sink:AudioSink,private val inspector:OutputIns
         studioMonitor=if(f!=null && f.sampleRate>0 && f.channelCount in 1..2)MonitorProcessor(f.sampleRate,f.channelCount) else null
         liveScope=null;scopeTime=0L;StudioRuntime.clearLive()
         frame=FloatArray(f?.channelCount?.coerceIn(0,8) ?: 0)
-        lastSettings=null;gain=1f;fft=null;lastMeter=0;resetMeter();DspRuntime.clearMeters()
+        lastSettings=null;gain=1f;cachedHp=null;cachedRoute=null;cachedCorrection=null
+        gainSmooth=if(f!=null && f.sampleRate>0)(1-exp(-1.0/(f.sampleRate*.02))).toFloat() else 0f
+        fft=null;lastMeter=0;resetMeter();DspRuntime.clearMeters()
     }
     private fun resetMeter(){meterCount=0;squares=0.0;peak=0f;inputPeak=0f;reduction=0f;limiter=0f}
     override fun flush(){super.flush();resetProcessing();inspector.clear()}
-    override fun reset(){super.reset();format=null;resetProcessing();inspector.clear();AudiophileRuntime.clearInput()}
+    override fun reset(){super.reset();format=null;staging=ByteBuffer.allocateDirect(0);resetProcessing();inspector.clear();AudiophileRuntime.clearInput()}
     private fun read(input:ByteBuffer,encoding:Int):Float = when(encoding) {
         C.ENCODING_PCM_16BIT,C.ENCODING_PCM_16BIT_BIG_ENDIAN->input.short/32768f
         C.ENCODING_PCM_24BIT->{
@@ -130,13 +138,15 @@ internal class PrecisionAudioSink(sink:AudioSink,private val inspector:OutputIns
         val targetGain=dbGain(replay)
         val process=effective.enabled && frame.size<=2
         val hp=HeadphoneRuntime.state.value
-        val correction=if(audiophile.unprocessed || frame.size>2)null else hp.resolve(AudiophileRuntime.path.value.route?.profileKey)
+        val route=AudiophileRuntime.path.value.route?.profileKey
+        if(hp!==cachedHp || route!=cachedRoute){cachedHp=hp;cachedRoute=route;cachedCorrection=hp.resolve(route)}
+        val correction=if(audiophile.unprocessed || frame.size>2)null else cachedCorrection
         headphones?.configure(correction,hp.headroom)
         val correcting=correction!=null && headphones!=null
         val gainActive=!audiophile.unprocessed && (targetGain!=1f || gain!=1f)
         val convert=encoding!=targetEncoding
         val analyze=DspRuntime.analyze
-        val monitor=if(audiophile.unprocessed || !StudioRuntime.visible || !DspRuntime.foreground)MonitorSettings() else StudioRuntime.monitor.value
+        val monitor=if(audiophile.unprocessed || !StudioRuntime.visible || !DspRuntime.foreground)bypassMonitor else StudioRuntime.monitor.value
         studioMonitor?.configure(monitor)
         val monitoring=monitor.active && studioMonitor!=null
         val scopeActive=StudioRuntime.visible && DspRuntime.foreground
@@ -150,12 +160,15 @@ internal class PrecisionAudioSink(sink:AudioSink,private val inspector:OutputIns
             if(convert)throw IllegalStateException("Unaligned high-resolution PCM buffer")
             return super.handleBuffer(buffer,presentationTimeUs,encodedAccessUnitCount)
         }
+        val began=System.nanoTime()
+        val frames=buffer.remaining()/frameBytes
         val required=buffer.remaining()/width*bytes(targetEncoding)
         if(staging.capacity()<required)staging=ByteBuffer.allocateDirect(required)
         staging.clear();staging.order(order(targetEncoding))
         val input=buffer.duplicate().order(order(encoding))
         val modifying=process || gainActive || convert || correcting || monitoring
-        val smooth=(1-exp(-1.0/(f.sampleRate*.02))).toFloat()
+        val smooth=gainSmooth
+        val dither=audiophile.dither && !audiophile.unprocessed && targetEncoding==C.ENCODING_PCM_16BIT && modifying
         while(input.remaining()>=frameBytes){
             val start=input.position()
             gain=if(audiophile.unprocessed || abs(targetGain-gain)<.000001f)targetGain else gain+(targetGain-gain)*smooth
@@ -165,7 +178,7 @@ internal class PrecisionAudioSink(sink:AudioSink,private val inspector:OutputIns
             if(process)dsp.process(frame)
             if(scopeActive)liveScope?.add(frame)
             if(monitoring)studioMonitor?.process(frame)
-            if(modifying)for(i in frame.indices)frame[i]=write(staging,targetEncoding,frame[i],audiophile.dither && !audiophile.unprocessed && targetEncoding==C.ENCODING_PCM_16BIT && (process || gainActive || convert || correcting || monitoring))
+            if(modifying)for(i in frame.indices)frame[i]=write(staging,targetEncoding,frame[i],dither)
             else for(i in 0 until frameBytes)staging.put(input.get(start+i))
             if(analyze){
                 var sum=0f
@@ -183,6 +196,7 @@ internal class PrecisionAudioSink(sink:AudioSink,private val inspector:OutputIns
                 -levelDb(1f-reduction),-levelDb(1f-limiter),dsp.clipped,s?.analyze().orEmpty(),s?.frequencies.orEmpty(),now,process || gainActive || correcting))
             lastMeter=now;resetMeter()
         }
+        PerformanceRuntime.processed(System.nanoTime()-began,frames,f.sampleRate)
         val done=super.handleBuffer(staging,presentationTimeUs,encodedAccessUnitCount)
         if(done){buffer.position(buffer.limit());pendingSource=null}
         return done
