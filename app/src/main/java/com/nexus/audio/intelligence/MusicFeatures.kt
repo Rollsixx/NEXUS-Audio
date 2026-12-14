@@ -24,7 +24,9 @@ internal fun estimateTempo(onsets:List<Double>,hopSeconds:Double):Estimate<Doubl
     }
     val scores=DoubleArray(maxLag+1)
     for(l in minLag..maxLag)scores[l]=corr(l)
-    val best=(minLag..maxLag).maxByOrNull { scores[it] } ?: return Estimate(null,0.0)
+    val highest=(minLag..maxLag).maxByOrNull { scores[it] } ?: return Estimate(null,0.0)
+    // Prefer the shortest strong local maximum to reduce half-tempo ambiguity.
+    val best=(minLag..maxLag).firstOrNull { l -> scores[l]>=scores[highest]-.025 && (l==minLag || scores[l]>=scores[l-1]) && (l==maxLag || scores[l]>=scores[l+1]) } ?: highest
     val strength=scores[best].coerceIn(0.0,1.0)
     if(strength<.18)return Estimate(null,strength)
     val delta=if(best>minLag && best<maxLag){
