@@ -96,15 +96,19 @@ jobs:
           disable-animations: true
           script: |
             gradle --no-daemon --stacktrace connectedDebugAndroidTest assembleRelease
-            adb uninstall com.nexus.audio
             "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --key-pass pass:android --out /tmp/nexus-release-smoke.apk app/build/outputs/apk/release/app-release-unsigned.apk
-            adb install /tmp/nexus-release-smoke.apk
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify /tmp/nexus-release-smoke.apk
+            adb install -r /tmp/nexus-release-smoke.apk
+            adb shell am force-stop com.nexus.audio
             adb logcat -c
-            adb shell am start -W -n com.nexus.audio/.MainActivity
+            adb shell am start -W -n com.nexus.audio/.MainActivity > /tmp/nexus-release-start.txt
+            cat /tmp/nexus-release-start.txt
+            grep -q 'Status: ok' /tmp/nexus-release-start.txt
             sleep 5
-            adb shell pidof com.nexus.audio
             adb logcat -d -s AndroidRuntime > /tmp/nexus-release-smoke-log.txt
-            if grep -q 'FATAL EXCEPTION' /tmp/nexus-release-smoke-log.txt; then cat /tmp/nexus-release-smoke-log.txt; exit 1; fi
+            cat /tmp/nexus-release-smoke-log.txt
+            if grep -q 'FATAL EXCEPTION' /tmp/nexus-release-smoke-log.txt; then exit 1; fi
+            adb shell pidof com.nexus.audio
       - uses: actions/upload-artifact@v4
         if: always()
         with:
