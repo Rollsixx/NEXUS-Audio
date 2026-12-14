@@ -26,10 +26,10 @@ internal fun encodingLabel(value:Int):String = when(value){
 }
 @OptIn(UnstableApi::class)
 internal class OutputInspector(private val context:Context):DefaultAudioSink.AudioTrackProvider {
-    private val manager=context.getSystemService(AudioManager::class.java)
+    private val manager=requireNotNull(context.getSystemService(AudioManager::class.java))
     private val handler=Handler(Looper.getMainLooper())
     @Volatile private var current:WeakReference<AudioTrack>?=null
-    private var preference:Pair<android.media.AudioAttributes,AudioDeviceInfo>?=null
+    @Volatile private var preference:Pair<android.media.AudioAttributes,AudioDeviceInfo>?=null
     @Synchronized private fun clearPreference(){
         if(Build.VERSION.SDK_INT>=34)preference?.let{(a,d)->runCatching{manager.clearPreferredMixerAttributes(a,d)}}
         preference=null
@@ -79,7 +79,8 @@ internal class OutputInspector(private val context:Context):DefaultAudioSink.Aud
         AudiophileRuntime.changePath{it.copy(route=route,connected=devices,
             outputRate=runCatching{track?.sampleRate ?: 0}.getOrDefault(0),
             outputChannels=runCatching{track?.channelCount ?: 0}.getOrDefault(0),
-            outputEncoding=runCatching{track?.audioFormat?.let(::encodingLabel) ?: "Unknown"}.getOrDefault("Unknown"))}
+            outputEncoding=runCatching{track?.audioFormat?.let(::encodingLabel) ?: "Unknown"}.getOrDefault("Unknown"),
+            bitPerfectAccepted=it.bitPerfectAccepted && (route==null || preference?.second?.id==route.id))}
     }
     override fun getAudioTrack(config:androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig,attributes:androidx.media3.common.AudioAttributes,sessionId:Int):AudioTrack {
         request(config,attributes.audioAttributesV21.audioAttributes)
