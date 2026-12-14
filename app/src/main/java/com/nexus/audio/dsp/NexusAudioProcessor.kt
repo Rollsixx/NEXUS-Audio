@@ -69,7 +69,7 @@ internal class NexusAudioProcessor:BaseAudioProcessor() {
             }
             if(analyze){
                 inputPeak=max(inputPeak,processor.inputPeak)
-                reduction=max(reduction,processor.reductionDb());limitReduction=max(limitReduction,processor.limiterDb())
+                reduction=max(reduction,1f-processor.compressionReduction.coerceIn(0f,1f));limitReduction=max(limitReduction,1f-processor.limiterReduction.coerceIn(0f,1f))
                 var sum=0f
                 for(i in 0 until channels){
                     val sample=frame[i];peak=max(peak,abs(sample));squares+=sample.toDouble()*sample;samples++;sum+=sample
@@ -84,7 +84,7 @@ internal class NexusAudioProcessor:BaseAudioProcessor() {
         if(analyze && samples>0 && now-lastPublish>=100){
             val fft=spectrum
             DspRuntime.publish(DspMeter(inputAudioFormat.sampleRate,channels,levelDb(peak),
-                levelDb(sqrt(squares/samples).toFloat()),levelDb(inputPeak),reduction,limitReduction,
+                levelDb(sqrt(squares/samples).toFloat()),levelDb(inputPeak),-levelDb(1f-reduction),-levelDb(1f-limitReduction),
                 processor.clipped,fft?.analyze().orEmpty(),fft?.frequencies.orEmpty(),now,processing))
             resetWindow();lastPublish=now
         }
