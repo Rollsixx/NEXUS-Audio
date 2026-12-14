@@ -11,6 +11,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexus.audio.library.*
@@ -178,7 +180,7 @@ import com.nexus.audio.playback.formatPlaybackTime
             }
             TextButton(onClick = onPlay) { Text("Play") }
             Box {
-                TextButton(onClick = { menu = true }) { Text("More") }
+                TextButton(onClick = { menu = true },modifier=Modifier.semantics{contentDescription="Actions for "+track.title}) { Text("More") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("Add to queue") }, onClick = { menu = false; onAdd() })
                     DropdownMenuItem(text = { Text(if (favorite) "Remove favorite" else "Add favorite") }, onClick = { menu = false; onFavorite() })
