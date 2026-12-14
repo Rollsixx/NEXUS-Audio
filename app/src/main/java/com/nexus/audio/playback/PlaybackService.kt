@@ -19,12 +19,21 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.nexus.audio.MainActivity
 import com.nexus.audio.dsp.DspRuntime
 import com.nexus.audio.dsp.DspRenderersFactory
+import com.nexus.audio.dsp.AudiophileRuntime
+import com.nexus.audio.dsp.OutputInspector
+import com.nexus.audio.dsp.replayTags
+import com.nexus.audio.dsp.ReplayTags
+import androidx.media3.common.Tracks
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.collect
 
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private lateinit var player: ExoPlayer
     private lateinit var store: SessionStore
+    private lateinit var inspector: OutputInspector
+    private val serviceScope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private val handler = Handler(Looper.getMainLooper())
     private val sleepCheck = object : Runnable {
         override fun run() {
@@ -35,10 +44,13 @@ class PlaybackService : MediaSessionService() {
     private val checkpoint = object : Runnable {
         override fun run() {
             if (player.isPlaying) store.save(player)
+            inspector.refresh()
             handler.postDelayed(this, 5000)
         }
     }
     private val listener = object : Player.Listener {
+        override fun onTracksChanged(tracks:Tracks) { AudiophileRuntime.setTags(replayTags(tracks)) }
+        override fun onMediaItemTransition(mediaItem:MediaItem?,reason:Int) { AudiophileRuntime.setTags(ReplayTags()); AudiophileRuntime.setTags(replayTags(player.currentTracks)) }
         override fun onEvents(player: Player, events: Player.Events) {
             if (SleepTimer.consumeExpired()) player.pause()
             if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION,
@@ -52,7 +64,9 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         store = SessionStore(this)
         DspRuntime.initialize(this)
-        player = ExoPlayer.Builder(this, DspRenderersFactory(this)).build().apply {
+        AudiophileRuntime.initialize(this)
+        inspector=OutputInspector(this)
+        player = ExoPlayer.Builder(this, DspRenderersFactory(this,inspector)).build().apply {
             setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             setHandleAudioBecomingNoisy(true)
             setWakeMode(C.WAKE_MODE_LOCAL)
@@ -87,6 +101,20 @@ class PlaybackService : MediaSessionService() {
                 } catch (e: IllegalArgumentException) { Futures.immediateFailedFuture(e) }
             }
         }).build()
+        inspector.refresh()
+        serviceScope.launch {
+            var previous=AudiophileRuntime.settings.value.unprocessed
+            AudiophileRuntime.settings.collect { value ->
+                if(previous!=value.unprocessed){
+                    previous=value.unprocessed
+                    if(player.mediaItemCount>0 && player.playbackState!=Player.STATE_IDLE){
+                        val index=player.currentMediaItemIndex;val pos=player.currentPosition;val resume=player.playWhenReady
+                        player.pause();player.stop();player.seekTo(index,pos);player.prepare();player.playWhenReady=resume
+                    }
+                    inspector.refresh()
+                }
+            }
+        }
         handler.postDelayed(checkpoint, 5000)
         handler.post(sleepCheck)
     }
@@ -97,6 +125,7 @@ class PlaybackService : MediaSessionService() {
         handler.removeCallbacks(checkpoint)
         handler.removeCallbacks(sleepCheck)
         SleepTimer.cancel()
+        serviceScope.cancel()
         if (::player.isInitialized) {
             player.removeListener(listener)
             store.save(player)
@@ -104,6 +133,9 @@ class PlaybackService : MediaSessionService() {
             session = null
             player.release()
             DspRuntime.clearMeters()
+            inspector.clear()
+            AudiophileRuntime.clearInput()
+            AudiophileRuntime.setTags(ReplayTags())
         }
         super.onDestroy()
     }
