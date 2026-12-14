@@ -4,7 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-data class OutputDevice(val id:Int,val name:String,val kind:String,val rates:List<Int>,val encodings:List<Int>,val channels:List<Int>,val usb:Boolean,val bitPerfectFormats:List<String> = emptyList())
+data class OutputDevice(val id:Int,val name:String,val kind:String,val rates:List<Int>,val encodings:List<Int>,val channels:List<Int>,val usb:Boolean,val bitPerfectFormats:List<String> = emptyList(),val profileKey:String = kind+":"+name)
 data class SignalPath(val inputRate:Int=0,val inputChannels:Int=0,val inputEncoding:String="Unknown",
     val outputRate:Int=0,val outputEncoding:String="Unknown",val route:OutputDevice?=null,
     val connected:List<OutputDevice> = emptyList(),val gaplessTrim:Boolean=false,val bitPerfectRequested:Boolean=false,
