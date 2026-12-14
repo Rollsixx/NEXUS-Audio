@@ -14,6 +14,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.PlaybackParameters
 import com.nexus.audio.dsp.AudiophileRuntime
 import com.nexus.audio.studio.StudioRuntime
@@ -44,6 +45,9 @@ class PlaybackViewModel(private val app: Application) : AndroidViewModel(app) {
     private var detailsSource: Pair<String?, Long>? = null
     private var details = AudioDetails()
     private var detailsJob: Job? = null
+    private var queueTimeline:Timeline?=null
+    private var queueOwner:MediaController?=null
+    private var cachedQueue:List<AudioTrack> = emptyList()
     fun startSleepTimer(minutes: Int) {
         if (controller != null) { SleepTimer.start(minutes); publish() }
     }
@@ -74,12 +78,13 @@ class PlaybackViewModel(private val app: Application) : AndroidViewModel(app) {
     private var pending: ((MediaController) -> Unit)? = null
     private val ticker = object : Runnable {
         override fun run() {
-            publish()
+            if(controller?.isPlaying==true || controller?.playWhenReady==true || SleepTimer.state.value!=null || mutableState.value.sleepRemainingMs>0)publish()
             if (foreground) handler.postDelayed(this, 350)
         }
     }
     private val playerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
+            if(events.contains(Player.EVENT_TIMELINE_CHANGED) || events.contains(Player.EVENT_MEDIA_METADATA_CHANGED))queueTimeline=null
             if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) ||
                 (events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED) && player.playbackState == Player.STATE_READY)) {
                 if (player.playerError == null) error = null
@@ -268,13 +273,19 @@ class PlaybackViewModel(private val app: Application) : AndroidViewModel(app) {
     private fun publish() {
         val p = controller
         if (p == null) {
+            queueOwner=null;queueTimeline=null;cachedQueue=emptyList()
             mutableState.value = PlaybackState(error = error, connected = false)
             return
         }
-        val queue = (0 until p.mediaItemCount).map { i ->
+        val timeline=p.currentTimeline
+        if(queueOwner!==p || queueTimeline!==timeline || cachedQueue.size!=p.mediaItemCount){
+            queueOwner=p;queueTimeline=timeline
+            cachedQueue = (0 until p.mediaItemCount).map { i ->
             val item = p.getMediaItemAt(i)
             AudioTrack(item.mediaId, item.mediaMetadata.title?.toString() ?: "Local audio", item.mediaMetadata.artist?.toString().orEmpty(), item.sourceUri(), item.mediaMetadata.extras?.getLong(ARTWORK_VERSION) ?: 0L)
+            }
         }
+        val queue=cachedQueue
         val index = if (queue.isEmpty()) -1 else p.currentMediaItemIndex
         val metadata = p.mediaMetadata
         val current = p.currentMediaItem
@@ -321,6 +332,7 @@ class PlaybackViewModel(private val app: Application) : AndroidViewModel(app) {
         handler.removeCallbacksAndMessages(null)
         controller?.removeListener(playerListener)
         controller = null
+        queueOwner=null;queueTimeline=null;cachedQueue=emptyList()
         connection?.let { MediaController.releaseFuture(it) }
         connection = null
         super.onCleared()
