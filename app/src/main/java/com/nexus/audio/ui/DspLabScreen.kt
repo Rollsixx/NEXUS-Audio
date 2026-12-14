@@ -20,7 +20,7 @@ private fun number(value:Float, decimals:Int=1):String=String.format(Locale.US,"
 private fun db(value:Float):String=number(value)+" dB"
 private fun hz(value:Float):String=if(value>=1000)number(value/1000,1)+"k" else number(value,0)
 
-@Composable fun DspLabScreen(playing:Boolean,source:AudioDetails,title:String) {
+@Composable fun DspLabScreen(playing:Boolean,source:AudioDetails,title:String,onStudio:()->Unit) {
     val context=LocalContext.current.applicationContext
     val settings by DspRuntime.settings.collectAsState()
     val meter by DspRuntime.meters.collectAsState()
@@ -40,6 +40,7 @@ private fun hz(value:Float):String=if(value>=1000)number(value/1000,1)+"k" else 
     val live=if(fresh)meter else DspMeter()
     ScreenColumn {
         PageHeader("SOUND CONTROL","Audio Lab","Real-time processing of decoded PCM audio.")
+        Button(onClick=onStudio,modifier=Modifier.fillMaxWidth()){Text("Open Producer Studio")}
         NexusPanel {
             SettingRow("DSP engine",if(settings.enabled)"Processing requested" else "Bypass · PCM samples unchanged by DSP",settings.enabled){change { s->s.copy(enabled=it) }}
             Text(when {
