@@ -3,6 +3,15 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+// Release credentials are supplied outside the repository. Never fall back to the debug key.
+val releaseStore = providers.environmentVariable("NEXUS_KEYSTORE_PATH").orNull
+val releaseStorePassword = providers.environmentVariable("NEXUS_KEYSTORE_PASSWORD").orNull
+val releaseAlias = providers.environmentVariable("NEXUS_KEY_ALIAS").orNull
+val releaseKeyPassword = providers.environmentVariable("NEXUS_KEY_PASSWORD").orNull
+val signingValues = listOf(releaseStore, releaseStorePassword, releaseAlias, releaseKeyPassword)
+require(signingValues.all { it.isNullOrBlank() } || signingValues.all { !it.isNullOrBlank() }) {
+    "Provide all four NEXUS signing environment variables, or none for unsigned release packaging."
+}
 android {
     namespace = "com.nexus.audio"
     compileSdk = 35
@@ -11,8 +20,26 @@ android {
         minSdk = 29
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 19
-        versionName = "0.19.0"
+        versionCode = 20
+        versionName = "1.0.0"
+    }
+    signingConfigs {
+        if (!releaseStore.isNullOrBlank()) {
+            create("production") {
+                storeFile = file(releaseStore)
+                storePassword = releaseStorePassword
+                keyAlias = releaseAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("production")
+        }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
