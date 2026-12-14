@@ -58,7 +58,7 @@ import com.nexus.audio.playback.formatPlaybackTime
         value=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default){groupTracks(tracks,category)}
     }
     val group = groups.firstOrNull { it.key == groupKey }
-    val shown = if (category == LibraryCategory.SONGS) tracks else group?.tracks.orEmpty()
+    val shown = if (!state.authorized) emptyList() else if (category == LibraryCategory.SONGS) tracks else group?.tracks.orEmpty()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             PageHeader("COLLECTION", "Library", if (state.authorized) "${state.tracks.size} indexed audio files" else "Your offline music collection")
