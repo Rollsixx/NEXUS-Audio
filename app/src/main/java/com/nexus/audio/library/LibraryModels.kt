@@ -25,8 +25,10 @@ fun visibleTracks(tracks: List<LibraryTrack>, query: String, hidden: Set<String>
                   sort: LibrarySort, descending: Boolean): List<LibraryTrack> {
     val words = query.trim().lowercase(Locale.ROOT).split(Regex("\\s+")).filter { it.isNotBlank() }
     val filtered = tracks.distinctBy { it.uri }.filter { track ->
-        val text = listOf(track.title, track.artist, track.album, track.albumArtist, track.genre, track.folder, track.fileName).joinToString(" ").lowercase(Locale.ROOT)
-        (if (showHidden) track.uri in hidden else track.uri !in hidden) && words.all { it in text }
+        (if (showHidden) track.uri in hidden else track.uri !in hidden) && (words.isEmpty() || run {
+            val text = listOf(track.title, track.artist, track.album, track.albumArtist, track.genre, track.folder, track.fileName).joinToString(" ").lowercase(Locale.ROOT)
+            words.all { it in text }
+        })
     }
     val comparator = when (sort) {
         LibrarySort.TITLE -> compareBy<LibraryTrack> { it.title.lowercase(Locale.ROOT) }
