@@ -8,18 +8,19 @@ data class DspSettings(
     val width: Float = 1f, val balance: Float = 0f, val mono: Boolean = false,
     val compressor: Boolean = false, val thresholdDb: Float = -18f,
     val ratio: Float = 3f, val attackMs: Float = 15f, val releaseMs: Float = 150f,
-    val limiter: Boolean = true, val ceilingDb: Float = -1f
+    val limiter: Boolean = true, val ceilingDb: Float = -1f,
+    val eq: EqSettings = EqSettings()
 ) {
     fun sanitized() = copy(
         preampDb = preampDb.bounded(-24f, 6f, 0f), bassDb = bassDb.bounded(0f, 12f, 0f),
         width = width.bounded(0f, 2f, 1f), balance = balance.bounded(-1f, 1f, 0f),
         thresholdDb = thresholdDb.bounded(-48f, 0f, -18f), ratio = ratio.bounded(1f, 12f, 3f),
         attackMs = attackMs.bounded(1f, 100f, 15f), releaseMs = releaseMs.bounded(20f, 1000f, 150f),
-        ceilingDb = ceilingDb.bounded(-12f, -0.1f, -1f)
+        ceilingDb = ceilingDb.bounded(-12f, -0.1f, -1f), eq = eq.sanitized()
     )
     // Conservative peak bound for the bass shelf and mid/side widening.
     val headroomDb: Float get() = if (!enabled || !autoHeadroom) 0f else
-        max(0f, preampDb + bassDb + (if (mono) 0f else 20f * log10(max(1f,width))))
+        max(0f, preampDb + bassDb + eq.boostBoundDb + (if (mono) 0f else 20f * log10(max(1f,width))))
     val effectiveGainDb: Float get() = preampDb - headroomDb
 }
 private fun Float.bounded(min:Float,max:Float,fallback:Float) = if(isFinite()) coerceIn(min,max) else fallback
