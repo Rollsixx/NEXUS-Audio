@@ -8,7 +8,7 @@ import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-data class AudioDetails(val mime: String? = null, val sampleRate: Int? = null, val channels: Int? = null, val bitrate: Int? = null)
+data class AudioDetails(val mime: String? = null, val sampleRate: Int? = null, val channels: Int? = null, val bitrate: Int? = null, val bitDepth: Int? = null)
 
 internal suspend fun readAudioDetails(context: Context, source: String): AudioDetails = withContext(Dispatchers.IO) {
     val uri = Uri.parse(source)
@@ -26,7 +26,8 @@ internal suspend fun readAudioDetails(context: Context, source: String): AudioDe
             retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toIntOrNull()?.takeIf { it > 0 }
         }.getOrNull()
         AudioDetails(format?.getString(MediaFormat.KEY_MIME), positive(MediaFormat.KEY_SAMPLE_RATE),
-            positive(MediaFormat.KEY_CHANNEL_COUNT), positive(MediaFormat.KEY_BIT_RATE) ?: metadata)
+            positive(MediaFormat.KEY_CHANNEL_COUNT), positive(MediaFormat.KEY_BIT_RATE) ?: metadata,
+            positive("bits-per-sample")?.takeIf { it in 8..64 })
     } finally {
         runCatching { extractor.release() }
         runCatching { retriever.release() }
