@@ -16,8 +16,8 @@ internal class DspCore(private val rate:Int, private val channels:Int) {
     private var threshold=1f;private var exponent=0f;private var attack=0f;private var release=0f
     private var ceiling=1f
     private val limiterRelease=(1-exp(-1.0/(rate*.08))).toFloat()
-    var compressionReduction=0f;private set
-    var limiterReduction=0f;private set
+    var compressionReduction=1f;private set
+    var limiterReduction=1f;private set
     var inputPeak=0f;private set
     var clipped=0L;private set
     fun configure(value:DspSettings) {
@@ -37,7 +37,7 @@ internal class DspCore(private val rate:Int, private val channels:Int) {
     fun process(frame:FloatArray) {
         inputPeak=0f
         for(i in 0 until channels) inputPeak=max(inputPeak,abs(frame[i]))
-        if(!settings.enabled || channels !in 1..2) { compressionReduction=0f;limiterReduction=0f;return }
+        if(!settings.enabled || channels !in 1..2) { compressionReduction=1f;limiterReduction=1f;return }
         pre+=(targetPre-pre)*smooth; bass+=(targetBass-bass)*smooth
         width+=(targetWidth-width)*smooth;left+=(targetLeft-left)*smooth;right+=(targetRight-right)*smooth
         for(i in 0 until channels) {
