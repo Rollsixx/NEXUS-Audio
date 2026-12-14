@@ -94,7 +94,7 @@ class PlaybackService : MediaSessionService() {
             setHandleAudioBecomingNoisy(true)
             setWakeMode(C.WAKE_MODE_LOCAL)
         }
-        store.load()?.let { saved ->
+        (if(getSharedPreferences("nexus_ui",0).getBoolean("restore_queue",true))store.load() else null)?.let { saved ->
             player.repeatMode = saved.repeat
             player.shuffleModeEnabled = saved.shuffle
             if (saved.tracks.isNotEmpty()) player.setMediaItems(saved.tracks.map { it.toMediaItem() }, saved.index, saved.positionMs)
