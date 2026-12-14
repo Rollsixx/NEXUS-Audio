@@ -12,6 +12,7 @@ import com.nexus.audio.library.audioPermission
 import com.nexus.audio.playlist.PlaylistViewModel
 import com.nexus.audio.lyrics.LyricsViewModel
 import com.nexus.audio.metadata.MetadataViewModel
+import com.nexus.audio.intelligence.IntelligenceViewModel
 import com.nexus.audio.dsp.DspRuntime
 import com.nexus.audio.dsp.AudiophileRuntime
 import com.nexus.audio.dsp.HeadphoneRuntime
@@ -34,6 +35,7 @@ import com.nexus.audio.ui.*
 
 class MainActivity : ComponentActivity() {
     private val playback by lazy { ViewModelProvider(this)[PlaybackViewModel::class.java] }
+    private val intelligence by lazy { ViewModelProvider(this)[IntelligenceViewModel::class.java] }
     private val metadata by lazy { ViewModelProvider(this)[MetadataViewModel::class.java] }
     private val lyrics by lazy { ViewModelProvider(this)[LyricsViewModel::class.java] }
     private val playlists by lazy { ViewModelProvider(this)[PlaylistViewModel::class.java] }
@@ -52,14 +54,14 @@ class MainActivity : ComponentActivity() {
             NexusTheme {
                 var showMini by remember { mutableStateOf(prefs.getBoolean("show_mini", true)) }
                 var motion by remember { mutableStateOf(prefs.getBoolean("motion", true)) }
-                NexusApp(playback, library, playlists, lyrics, metadata, showMini, { showMini = it; prefs.edit().putBoolean("show_mini", it).apply() },
+                NexusApp(playback, library, playlists, lyrics, metadata, intelligence, showMini, { showMini = it; prefs.edit().putBoolean("show_mini", it).apply() },
                     motion, { motion = it; prefs.edit().putBoolean("motion", it).apply() })
             }
         }
     }
 }
 
-@Composable private fun NexusApp(playback: PlaybackViewModel, library: LibraryViewModel, playlists: PlaylistViewModel, lyrics: LyricsViewModel, metadata: MetadataViewModel, showMini: Boolean, onMini: (Boolean) -> Unit, motion: Boolean, onMotion: (Boolean) -> Unit) {
+@Composable private fun NexusApp(playback: PlaybackViewModel, library: LibraryViewModel, playlists: PlaylistViewModel, lyrics: LyricsViewModel, metadata: MetadataViewModel, intelligence: IntelligenceViewModel, showMini: Boolean, onMini: (Boolean) -> Unit, motion: Boolean, onMotion: (Boolean) -> Unit) {
     val audio by playback.state.collectAsState()
     val collection by library.state.collectAsState()
     val playlistState by playlists.state.collectAsState()
@@ -107,7 +109,7 @@ class MainActivity : ComponentActivity() {
             animationSpec = tween(durationMillis = if (motion) 180 else 0), label = "navigation") { route ->
             when (route) {
                 Destination.HOME -> HomeScreen(audio, { navigate(Destination.LIBRARY) }, { navigate(Destination.PLAYER) }, pick)
-                Destination.LIBRARY -> MusicLibraryScreen(collection, library, playback, { permission.launch(audioPermission()) }, pick, playlists, playlistState, metadata)
+                Destination.LIBRARY -> MusicLibraryScreen(collection, library, playback, { permission.launch(audioPermission()) }, pick, playlists, playlistState, metadata, intelligence)
                 Destination.LAB -> DspLabScreen(audio.playing, audio.details, audio.title)
                 Destination.SETTINGS -> SettingsScreen(showMini, onMini, motion, onMotion)
                 Destination.PLAYER -> PlayerScreen(audio, playback, { back() }, { navigate(Destination.LIBRARY) }, pick, append, motion, playlists, playlistState, collection.tracks.any { it.uri == audio.currentUri }, lyrics)
