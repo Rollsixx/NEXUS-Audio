@@ -48,7 +48,7 @@ import com.nexus.audio.library.LibraryArtwork
         }
     }
 }
-@Composable fun SettingsScreen(showMini: Boolean, onMini: (Boolean) -> Unit, motion: Boolean, onMotion: (Boolean) -> Unit) {
+@Composable fun SettingsScreen(showMini: Boolean, onMini: (Boolean) -> Unit, motion: Boolean, onMotion: (Boolean) -> Unit, onAnalytics: () -> Unit) {
     ScreenColumn {
         PageHeader("PREFERENCES", "Settings", "Make NEXUS Audio feel like yours.")
         SectionTitle("Appearance")
@@ -60,10 +60,16 @@ import com.nexus.audio.library.LibraryArtwork
             HorizontalDivider(color = Line)
             SettingRow("Screen transitions", "Fade between navigation destinations.", motion, onMotion)
         }
+        SectionTitle("Listening and privacy")
+        NexusPanel {
+            Text("Local listening analytics",style=MaterialTheme.typography.titleMedium)
+            Text("Optional history, recap and privacy controls. Disabled until enabled.",color=Muted)
+            Button(onClick=onAnalytics,modifier=Modifier.fillMaxWidth()){Text("Listening analytics")}
+        }
         SectionTitle("About")
         NexusPanel {
             Text("NEXUS Audio", style = MaterialTheme.typography.titleLarge)
-            Text("0.15.0 · Producer Studio build", color = Violet)
+            Text("0.16.0 · Listening analytics build", color = Violet)
             Text("Offline-first. No account or ads. Local playback is available. Background playback uses Android media controls. Audio Lab includes optional PCM processing; graphic and parametric EQ are available; precision-aware playback and output inspection are available.", color = Muted)
         }
     }
