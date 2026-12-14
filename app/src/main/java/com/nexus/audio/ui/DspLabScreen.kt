@@ -66,6 +66,7 @@ private fun hz(value:Float):String=if(value>=1000)number(value/1000,1)+"k" else 
             Text("2048-point FFT · 24 bands · mono-summed signal · dBFS. Silence and paused playback show no live signal.",color=Muted,style=MaterialTheme.typography.bodyMedium)
         }
         AudiophilePanel(source,title,playing,settings)
+        HeadphonePanel()
         SectionTitle("Gain and headroom")
         NexusPanel {
             DspSlider("Preamp",settings.preampDb,-24f..6f,db(settings.preampDb),settings.enabled){v->change { it.copy(preampDb=v) }}
@@ -97,7 +98,7 @@ private fun hz(value:Float):String=if(value>=1000)number(value/1000,1)+"k" else 
             if(settings.enabled && !settings.limiter) Text("Limiter disabled. Excess peaks may clip.",color=MaterialTheme.colorScheme.error)
         }
         OutlinedButton(onClick={reset=true},modifier=Modifier.fillMaxWidth()){Text("Reset DSP settings")}
-        Text("Settings are saved locally. Equalizer modes and custom presets are stored locally. Precision-aware output inspection is available; headphone profiles are planned.",color=Muted)
+        Text("Settings are saved locally. Equalizer modes and custom presets are stored locally. Headphone correction profiles and precision-aware output inspection are available.",color=Muted)
     }
     if(reset) AlertDialog(onDismissRequest={reset=false},title={Text("Reset DSP?")},text={Text("Restore neutral settings and disable processing.")},
         confirmButton={TextButton(onClick={DspRuntime.update(context,DspSettings());reset=false}){Text("Reset")}},
