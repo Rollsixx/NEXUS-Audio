@@ -68,7 +68,7 @@ import java.util.Locale
                     SmartMix.entries.forEach{m->FilterChip(selected=mix==m,onClick={mix=m},label={Text(m.label)})}
                 }
                 Text("${smart.size} tracks · ranked from current cached analysis",color=Muted)
-                if(mix==SmartMix.SIMILAR && valid[audio.currentUri]==null)Text("Play an analyzed library track to generate recommendations.",color=Muted)
+                if(mix==SmartMix.SIMILAR && audio.currentUri?.let{valid[it]}==null)Text("Play an analyzed library track to generate recommendations.",color=Muted)
                 Button(onClick={playback.playPlaylist(smart,false)},enabled=smart.isNotEmpty()){Text("Play mix")}
                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
                     TextButton(onClick={playback.playPlaylist(smart,true)},enabled=smart.isNotEmpty()){Text("Shuffle")}
@@ -104,8 +104,8 @@ import java.util.Locale
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text("Analyzed: "+decimal(a.seconds)+" s")
                 Text("Tempo: "+(a.bpm?.let{decimal(it)+" BPM"} ?: "Uncertain"))
-                Text("Tempo correlation: "+decimal(a.tempoConfidence))
-                Text("Key: "+(a.key ?: "Uncertain")+" · score margin "+decimal(a.keyConfidence))
+                Text("Tempo correlation: "+String.format(Locale.US,"%.2f",a.tempoConfidence))
+                Text("Key: "+(a.key ?: "Uncertain")+" · score margin "+String.format(Locale.US,"%.2f",a.keyConfidence))
                 Text("RMS: "+decimal(a.rmsDb)+" dBFS · Peak: "+decimal(a.peakDb)+" dBFS")
                 Text("Crest factor: "+decimal(a.crestDb)+" dB")
                 Text("Relative energy: "+(a.energy*100).toInt()+"/100")
