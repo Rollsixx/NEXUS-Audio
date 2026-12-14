@@ -1,0 +1,161 @@
+package com.nexus.audio.dsp
+
+import androidx.annotation.OptIn
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.ForwardingAudioSink
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.*
+
+/**
+ * One input buffer maps to exactly one same-duration output buffer. Retain a
+ * staging buffer across partial writes; do not reprocess an already queued buffer.
+ * DefaultAudioSink remains responsible for timestamps, AudioTrack and gapless trimming.
+ */
+@OptIn(UnstableApi::class)
+internal class PrecisionAudioSink(sink:AudioSink,private val inspector:OutputInspector):ForwardingAudioSink(sink) {
+    private var format:Format?=null
+    private var core:DspCore?=null
+    private var frame=FloatArray(0)
+    private var pendingSource:ByteBuffer?=null
+    private var staging=ByteBuffer.allocateDirect(0).order(ByteOrder.LITTLE_ENDIAN)
+    private val quantizer=PcmQuantizer()
+    private var lastSettings:DspSettings?=null
+    private var gain=1f
+    private var fft:Spectrum?=null
+    private var meterCount=0L
+    private var squares=0.0
+    private var peak=0f
+    private var inputPeak=0f
+    private var reduction=0f
+    private var limiter=0f
+    private var lastMeter=0L
+    private fun bytes(encoding:Int)=when(encoding){
+        C.ENCODING_PCM_16BIT,C.ENCODING_PCM_16BIT_BIG_ENDIAN->2
+        C.ENCODING_PCM_24BIT,C.ENCODING_PCM_24BIT_BIG_ENDIAN->3
+        C.ENCODING_PCM_32BIT,C.ENCODING_PCM_32BIT_BIG_ENDIAN,C.ENCODING_PCM_FLOAT->4
+        else->0
+    }
+    override fun configure(inputFormat:Format,specifiedBufferSize:Int,outputChannels:IntArray?) {
+        val trim=inputFormat.encoderDelay>0 || inputFormat.encoderPadding>0
+        // Float chain in Media3 1.5.1 lacks TrimmingAudioProcessor. For gapless
+        // metadata, feed PCM16 to the standard chain so trimming remains active.
+        val convert=trim && inputFormat.sampleMimeType==MimeTypes.AUDIO_RAW && bytes(inputFormat.pcmEncoding)>2
+        val downstream=if(convert)inputFormat.buildUpon().setPcmEncoding(C.ENCODING_PCM_16BIT).build() else inputFormat
+        super.configure(downstream,specifiedBufferSize,outputChannels)
+        format=inputFormat
+        resetProcessing()
+        AudiophileRuntime.changePath{it.copy(inputRate=inputFormat.sampleRate,inputChannels=inputFormat.channelCount,
+            inputEncoding=encodingLabel(inputFormat.pcmEncoding),gaplessTrim=trim)}
+    }
+    private fun resetProcessing(){
+        pendingSource=null;staging.clear();staging.limit(0)
+        val f=format
+        core=if(f!=null && f.sampleRate>0 && f.channelCount in 1..8)DspCore(f.sampleRate,f.channelCount) else null
+        frame=FloatArray(f?.channelCount?.coerceIn(0,8) ?: 0)
+        lastSettings=null;gain=1f;fft=null;lastMeter=0;resetMeter();DspRuntime.clearMeters()
+    }
+    private fun resetMeter(){meterCount=0;squares=0.0;peak=0f;inputPeak=0f;reduction=0f;limiter=0f}
+    override fun flush(){super.flush();resetProcessing();inspector.clear()}
+    override fun reset(){super.reset();format=null;resetProcessing();inspector.clear();AudiophileRuntime.clearInput()}
+    private fun read(input:ByteBuffer,encoding:Int):Float = when(encoding) {
+        C.ENCODING_PCM_16BIT,C.ENCODING_PCM_16BIT_BIG_ENDIAN->input.short/32768f
+        C.ENCODING_PCM_24BIT->{
+            val x=(input.get().toInt() and 255) or ((input.get().toInt() and 255) shl 8) or (input.get().toInt() shl 16)
+            x/8388608f
+        }
+        C.ENCODING_PCM_24BIT_BIG_ENDIAN->{
+            val x=(input.get().toInt() shl 16) or ((input.get().toInt() and 255) shl 8) or (input.get().toInt() and 255)
+            x/8388608f
+        }
+        C.ENCODING_PCM_32BIT,C.ENCODING_PCM_32BIT_BIG_ENDIAN->(input.int/2147483648.0).toFloat()
+        C.ENCODING_PCM_FLOAT->input.float
+        else->0f
+    }
+    private fun write(output:ByteBuffer,encoding:Int,value:Float,dither:Boolean):Float {
+        val x=if(value.isFinite())value.coerceIn(-1f,1f) else 0f
+        return when(encoding){
+            C.ENCODING_PCM_16BIT,C.ENCODING_PCM_16BIT_BIG_ENDIAN->{val q=quantizer.quantize(x,16,dither);output.putShort(q.toShort());q/32768f}
+            C.ENCODING_PCM_24BIT,C.ENCODING_PCM_24BIT_BIG_ENDIAN->{
+                val q=quantizer.quantize(x,24,false).toInt()
+                if(encoding==C.ENCODING_PCM_24BIT_BIG_ENDIAN){output.put((q shr 16).toByte());output.put((q shr 8).toByte());output.put(q.toByte())}
+                else{output.put(q.toByte());output.put((q shr 8).toByte());output.put((q shr 16).toByte())}
+                q/8388608f
+            }
+            C.ENCODING_PCM_32BIT,C.ENCODING_PCM_32BIT_BIG_ENDIAN->{val q=quantizer.quantize(x,32,false);output.putInt(q.toInt());(q/2147483648.0).toFloat()}
+            C.ENCODING_PCM_FLOAT->{output.putFloat(x);x}
+            else->x
+        }
+    }
+    private fun order(encoding:Int)=if(encoding in listOf(C.ENCODING_PCM_16BIT_BIG_ENDIAN,C.ENCODING_PCM_24BIT_BIG_ENDIAN,C.ENCODING_PCM_32BIT_BIG_ENDIAN))ByteOrder.BIG_ENDIAN else ByteOrder.LITTLE_ENDIAN
+    override fun handleBuffer(buffer:ByteBuffer,presentationTimeUs:Long,encodedAccessUnitCount:Int):Boolean {
+        if(pendingSource!=null){
+            check(pendingSource===buffer)
+            val done=super.handleBuffer(staging,presentationTimeUs,encodedAccessUnitCount)
+            if(done){buffer.position(buffer.limit());pendingSource=null}
+            return done
+        }
+        val f=format ?: return super.handleBuffer(buffer,presentationTimeUs,encodedAccessUnitCount)
+        val dsp=core ?: return super.handleBuffer(buffer,presentationTimeUs,encodedAccessUnitCount)
+        val encoding=f.pcmEncoding
+        val width=bytes(encoding)
+        if(f.sampleMimeType!=MimeTypes.AUDIO_RAW || width==0 || frame.isEmpty())return super.handleBuffer(buffer,presentationTimeUs,encodedAccessUnitCount)
+        val trim=f.encoderDelay>0 || f.encoderPadding>0
+        val targetEncoding=if(trim && width>2)C.ENCODING_PCM_16BIT else encoding
+        val audiophile=AudiophileRuntime.settings.value
+        val settings=DspRuntime.settings.value
+        val effective=if(audiophile.unprocessed)settings.copy(enabled=false) else settings
+        if(effective!=lastSettings){dsp.configure(effective);lastSettings=effective}
+        val replay=AudiophileRuntime.tags.value.gain(audiophile)
+        val targetGain=dbGain(replay)
+        val process=effective.enabled && frame.size<=2
+        val gainActive=!audiophile.unprocessed && (targetGain!=1f || gain!=1f)
+        val convert=encoding!=targetEncoding
+        val analyze=DspRuntime.analyze
+        if(!analyze){fft=null;resetMeter()}
+        else if(fft==null)fft=Spectrum(f.sampleRate)
+        if(!process && !gainActive && !convert && !analyze){gain=1f;return super.handleBuffer(buffer,presentationTimeUs,encodedAccessUnitCount)}
+        val frameBytes=width*frame.size
+        if(buffer.remaining()%frameBytes!=0) {
+            // PCM renderer normally supplies whole frames; never corrupt a partial frame.
+            if(convert)throw IllegalStateException("Unaligned high-resolution PCM buffer")
+            return super.handleBuffer(buffer,presentationTimeUs,encodedAccessUnitCount)
+        }
+        val required=buffer.remaining()/width*bytes(targetEncoding)
+        if(staging.capacity()<required)staging=ByteBuffer.allocateDirect(required)
+        staging.clear();staging.order(order(targetEncoding))
+        val input=buffer.duplicate().order(order(encoding))
+        val modifying=process || gainActive || convert
+        val smooth=(1-exp(-1.0/(f.sampleRate*.02))).toFloat()
+        while(input.remaining()>=frameBytes){
+            val start=input.position()
+            gain=if(audiophile.unprocessed)1f else gain+(targetGain-gain)*smooth
+            for(i in frame.indices){val x=read(input,encoding);frame[i]=if(x.isFinite())x else 0f;if(analyze)inputPeak=max(inputPeak,abs(frame[i]))}
+            if(gainActive)for(i in frame.indices)frame[i]*=gain
+            if(process)dsp.process(frame)
+            if(modifying)for(i in frame.indices)frame[i]=write(staging,targetEncoding,frame[i],audiophile.dither && !audiophile.unprocessed && targetEncoding==C.ENCODING_PCM_16BIT && (process || gainActive || convert))
+            else for(i in 0 until frameBytes)staging.put(input.get(start+i))
+            if(analyze){
+                var sum=0f
+                for(x in frame){peak=max(peak,abs(x));squares+=x.toDouble()*x;meterCount++;sum+=x}
+                fft?.add(sum/frame.size)
+                if(process){reduction=max(reduction,1f-dsp.compressionReduction);limiter=max(limiter,1f-dsp.limiterReduction)}
+            }
+        }
+        staging.flip();pendingSource=buffer
+        val now=android.os.SystemClock.elapsedRealtime()
+        if(analyze && meterCount>0 && now-lastMeter>=100){
+            val s=fft
+            DspRuntime.publish(DspMeter(f.sampleRate,frame.size,levelDb(peak),levelDb(sqrt(squares/meterCount).toFloat()),levelDb(inputPeak),
+                -levelDb(1f-reduction),-levelDb(1f-limiter),dsp.clipped,s?.analyze().orEmpty(),s?.frequencies.orEmpty(),now,process || gainActive))
+            lastMeter=now;resetMeter()
+        }
+        val done=super.handleBuffer(staging,presentationTimeUs,encodedAccessUnitCount)
+        if(done){buffer.position(buffer.limit());pendingSource=null}
+        return done
+    }
+}
