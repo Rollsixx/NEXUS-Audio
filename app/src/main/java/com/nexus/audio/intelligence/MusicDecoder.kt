@@ -40,7 +40,7 @@ internal suspend fun decodeTrack(context:Context,uri:String,onFrame:(Int,Int,Flo
         var frame=FloatArray(0)
         fun consume(buffer:ByteBuffer){
             require(rate in 8000..192000 && channels in 1..8){"Unsupported decoded format"}
-            if(frame.isEmpty())frame=FloatArray(channels)
+            if(frame.size!=channels)frame=FloatArray(channels)
             val width=when(encoding){AudioFormat.ENCODING_PCM_16BIT->2;AudioFormat.ENCODING_PCM_FLOAT,AudioFormat.ENCODING_PCM_32BIT->4;AudioFormat.ENCODING_PCM_24BIT_PACKED->3;AudioFormat.ENCODING_PCM_8BIT->1;else->error("Unsupported PCM encoding")}
             buffer.order(ByteOrder.nativeOrder())
             while(buffer.remaining()>=width*channels && frames<rate*120L){
