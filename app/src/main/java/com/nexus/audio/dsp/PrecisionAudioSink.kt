@@ -10,6 +10,7 @@ import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.*
+import com.nexus.audio.studio.*
 
 /**
  * One input buffer maps to exactly one same-duration output buffer. Retain a
@@ -20,6 +21,9 @@ import kotlin.math.*
 internal class PrecisionAudioSink(sink:AudioSink,private val inspector:OutputInspector):ForwardingAudioSink(sink) {
     private var format:Format?=null
     private var core:DspCore?=null
+    private var studioMonitor:MonitorProcessor?=null
+    private var liveScope:LiveScope?=null
+    private var scopeTime=0L
     private var headphones:HeadphoneProcessor?=null
     private var lastDirect:ByteBuffer?=null
     private var frame=FloatArray(0)
@@ -59,6 +63,8 @@ internal class PrecisionAudioSink(sink:AudioSink,private val inspector:OutputIns
         val f=format
         core=if(f!=null && f.sampleRate>0 && f.channelCount in 1..8)DspCore(f.sampleRate,f.channelCount,1f) else null
         headphones=if(f!=null && f.sampleRate>0 && f.channelCount in 1..2)HeadphoneProcessor(f.sampleRate,f.channelCount) else null
+        studioMonitor=if(f!=null && f.sampleRate>0 && f.channelCount in 1..2)MonitorProcessor(f.sampleRate,f.channelCount) else null
+        liveScope=null;scopeTime=0L;StudioRuntime.clearLive()
         frame=FloatArray(f?.channelCount?.coerceIn(0,8) ?: 0)
         lastSettings=null;gain=1f;fft=null;lastMeter=0;resetMeter();DspRuntime.clearMeters()
     }
@@ -130,9 +136,14 @@ internal class PrecisionAudioSink(sink:AudioSink,private val inspector:OutputIns
         val gainActive=!audiophile.unprocessed && (targetGain!=1f || gain!=1f)
         val convert=encoding!=targetEncoding
         val analyze=DspRuntime.analyze
+        val monitor=if(audiophile.unprocessed || !StudioRuntime.visible || !DspRuntime.foreground)MonitorSettings() else StudioRuntime.monitor.value
+        studioMonitor?.configure(monitor)
+        val monitoring=monitor.active && studioMonitor!=null
+        val scopeActive=StudioRuntime.visible && DspRuntime.foreground
+        if(!scopeActive)liveScope=null else if(liveScope==null)liveScope=LiveScope(frame.size,f.sampleRate)
         if(!analyze){fft=null;resetMeter()}
         else if(fft==null)fft=Spectrum(f.sampleRate)
-        if(!process && !gainActive && !convert && !analyze && !correcting){gain=1f;val done=super.handleBuffer(buffer,presentationTimeUs,encodedAccessUnitCount);if(!done)lastDirect=buffer;return done}
+        if(!process && !gainActive && !convert && !analyze && !correcting && !monitoring && !scopeActive){gain=1f;val done=super.handleBuffer(buffer,presentationTimeUs,encodedAccessUnitCount);if(!done)lastDirect=buffer;return done}
         val frameBytes=width*frame.size
         if(buffer.remaining()%frameBytes!=0) {
             // PCM renderer normally supplies whole frames; never corrupt a partial frame.
@@ -143,7 +154,7 @@ internal class PrecisionAudioSink(sink:AudioSink,private val inspector:OutputIns
         if(staging.capacity()<required)staging=ByteBuffer.allocateDirect(required)
         staging.clear();staging.order(order(targetEncoding))
         val input=buffer.duplicate().order(order(encoding))
-        val modifying=process || gainActive || convert || correcting
+        val modifying=process || gainActive || convert || correcting || monitoring
         val smooth=(1-exp(-1.0/(f.sampleRate*.02))).toFloat()
         while(input.remaining()>=frameBytes){
             val start=input.position()
@@ -152,7 +163,9 @@ internal class PrecisionAudioSink(sink:AudioSink,private val inspector:OutputIns
             if(gainActive)for(i in frame.indices)frame[i]*=gain
             if(correcting)headphones?.process(frame)
             if(process)dsp.process(frame)
-            if(modifying)for(i in frame.indices)frame[i]=write(staging,targetEncoding,frame[i],audiophile.dither && !audiophile.unprocessed && targetEncoding==C.ENCODING_PCM_16BIT && (process || gainActive || convert || correcting))
+            if(scopeActive)liveScope?.add(frame)
+            if(monitoring)studioMonitor?.process(frame)
+            if(modifying)for(i in frame.indices)frame[i]=write(staging,targetEncoding,frame[i],audiophile.dither && !audiophile.unprocessed && targetEncoding==C.ENCODING_PCM_16BIT && (process || gainActive || convert || correcting || monitoring))
             else for(i in 0 until frameBytes)staging.put(input.get(start+i))
             if(analyze){
                 var sum=0f
@@ -163,6 +176,7 @@ internal class PrecisionAudioSink(sink:AudioSink,private val inspector:OutputIns
         }
         staging.flip();staging.order(ByteOrder.LITTLE_ENDIAN);pendingSource=buffer
         val now=android.os.SystemClock.elapsedRealtime()
+        if(scopeActive && now-scopeTime>=100){liveScope?.let{StudioRuntime.publish(it.snapshot(now))};scopeTime=now}
         if(analyze && meterCount>0 && now-lastMeter>=100){
             val s=fft
             DspRuntime.publish(DspMeter(f.sampleRate,frame.size,levelDb(peak),levelDb(sqrt(squares/meterCount).toFloat()),levelDb(inputPeak),
