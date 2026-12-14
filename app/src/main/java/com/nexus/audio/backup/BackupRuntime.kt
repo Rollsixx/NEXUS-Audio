@@ -25,7 +25,7 @@ object BackupRuntime{
     private fun read(file:File)=AtomicFile(file).openRead().use{BackupFormat.decode(readBounded(it,MAX_BACKUP_BYTES))}
     /** Only called by Application before any app-owned stores or playback service initialize. */
     internal fun recover(c:Context):Boolean{
-        if(!hasPending(c))return true
+        if(!hasPending(c)){AtomicFile(rollback(c)).delete();return true}
         val repo=BackupRepository(c)
         val old=rollback(c)
         try{
