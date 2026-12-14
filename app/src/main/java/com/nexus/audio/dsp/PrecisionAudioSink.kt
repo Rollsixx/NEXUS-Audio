@@ -134,7 +134,7 @@ internal class PrecisionAudioSink(sink:AudioSink,private val inspector:OutputIns
         val smooth=(1-exp(-1.0/(f.sampleRate*.02))).toFloat()
         while(input.remaining()>=frameBytes){
             val start=input.position()
-            gain=if(audiophile.unprocessed)1f else gain+(targetGain-gain)*smooth
+            gain=if(audiophile.unprocessed || abs(targetGain-gain)<.000001f)targetGain else gain+(targetGain-gain)*smooth
             for(i in frame.indices){val x=read(input,encoding);frame[i]=if(x.isFinite())x else 0f;if(analyze)inputPeak=max(inputPeak,abs(frame[i]))}
             if(gainActive)for(i in frame.indices)frame[i]*=gain
             if(process)dsp.process(frame)
@@ -147,7 +147,7 @@ internal class PrecisionAudioSink(sink:AudioSink,private val inspector:OutputIns
                 if(process){reduction=max(reduction,1f-dsp.compressionReduction);limiter=max(limiter,1f-dsp.limiterReduction)}
             }
         }
-        staging.flip();pendingSource=buffer
+        staging.flip();staging.order(ByteOrder.LITTLE_ENDIAN);pendingSource=buffer
         val now=android.os.SystemClock.elapsedRealtime()
         if(analyze && meterCount>0 && now-lastMeter>=100){
             val s=fft
