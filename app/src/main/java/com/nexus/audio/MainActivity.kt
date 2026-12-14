@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
     val pick: () -> Unit = { openTracks.launch(arrayOf("audio/*")) }
     val append: () -> Unit = { appendTracks.launch(arrayOf("audio/*")) }
     var tab by rememberSaveable { mutableStateOf(Destination.HOME) }
+    var backupOpen by rememberSaveable { mutableStateOf(false) }
     var analyticsOpen by rememberSaveable { mutableStateOf(false) }
     var studioOpen by rememberSaveable { mutableStateOf(false) }
     var playerOpen by rememberSaveable { mutableStateOf(false) }
@@ -117,7 +118,11 @@ class MainActivity : ComponentActivity() {
                 Destination.HOME -> HomeScreen(audio, { navigate(Destination.LIBRARY) }, { navigate(Destination.PLAYER) }, pick)
                 Destination.LIBRARY -> MusicLibraryScreen(collection, library, playback, { permission.launch(audioPermission()) }, pick, playlists, playlistState, metadata, intelligence)
                 Destination.LAB -> if(studioOpen) StudioScreen(collection,studio,playback){studioOpen=false} else DspLabScreen(audio.playing, audio.details, audio.title){studioOpen=true}
-                Destination.SETTINGS -> if(analyticsOpen) ListeningScreen { analyticsOpen=false } else SettingsScreen(showMini, onMini, motion, onMotion){analyticsOpen=true}
+                Destination.SETTINGS -> when {
+                    backupOpen -> BackupScreen { backupOpen=false }
+                    analyticsOpen -> ListeningScreen { analyticsOpen=false }
+                    else -> SettingsScreen(showMini, onMini, motion, onMotion, {analyticsOpen=true}, {backupOpen=true})
+                }
                 Destination.PLAYER -> PlayerScreen(audio, playback, { back() }, { navigate(Destination.LIBRARY) }, pick, append, motion, playlists, playlistState, collection.tracks.any { it.uri == audio.currentUri }, lyrics)
             }
         }
