@@ -27,6 +27,8 @@ import com.nexus.audio.dsp.ReplayTags
 import androidx.media3.common.Tracks
 import androidx.media3.common.PlaybackParameters
 import com.nexus.audio.studio.StudioRuntime
+import com.nexus.audio.analytics.ListeningRuntime
+import com.nexus.audio.analytics.Transition
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collect
 
@@ -54,8 +56,10 @@ class PlaybackService : MediaSessionService() {
             handler.postDelayed(this,50L)
         }
     }
+    private var listeningTransition=Transition.NONE
     private val checkpoint = object : Runnable {
         override fun run() {
+            ListeningRuntime.observe(player)
             if (player.isPlaying) store.save(player)
             inspector.refresh()
             handler.postDelayed(this, 5000)
@@ -63,8 +67,12 @@ class PlaybackService : MediaSessionService() {
     }
     private val listener = object : Player.Listener {
         override fun onTracksChanged(tracks:Tracks) { AudiophileRuntime.setTags(replayTags(tracks)) }
-        override fun onMediaItemTransition(mediaItem:MediaItem?,reason:Int) { AudiophileRuntime.setTags(ReplayTags()); AudiophileRuntime.setTags(replayTags(player.currentTracks)) }
+        override fun onMediaItemTransition(mediaItem:MediaItem?,reason:Int) {
+            listeningTransition=if(reason==Player.MEDIA_ITEM_TRANSITION_REASON_SEEK)Transition.MANUAL else Transition.AUTOMATIC
+            AudiophileRuntime.setTags(ReplayTags()); AudiophileRuntime.setTags(replayTags(player.currentTracks)) }
         override fun onEvents(player: Player, events: Player.Events) {
+            val transition=listeningTransition;listeningTransition=Transition.NONE
+            ListeningRuntime.observe(player,transition)
             if (SleepTimer.consumeExpired()) player.pause()
             if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION,
                 Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_PLAY_WHEN_READY_CHANGED,
@@ -79,6 +87,7 @@ class PlaybackService : MediaSessionService() {
         DspRuntime.initialize(this)
         AudiophileRuntime.initialize(this)
         HeadphoneRuntime.initialize(this)
+        ListeningRuntime.initialize(this)
         inspector=OutputInspector(this)
         player = ExoPlayer.Builder(this, DspRenderersFactory(this,inspector)).build().apply {
             setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
@@ -145,6 +154,7 @@ class PlaybackService : MediaSessionService() {
         SleepTimer.cancel()
         serviceScope.cancel()
         if (::player.isInitialized) {
+            ListeningRuntime.finish()
             player.removeListener(listener)
             store.save(player)
             session?.release()
