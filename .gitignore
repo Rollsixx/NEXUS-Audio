@@ -4,3 +4,10 @@ local.properties
 .idea/
 *.jks
 *.keystore
+
+keystore.properties
+*.p12
+*.pfx
+*.pem
+*.key
+nexus-benchmark.json
