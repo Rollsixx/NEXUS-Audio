@@ -7,6 +7,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
@@ -111,7 +113,7 @@ private fun hz(value:Float):String=if(value>=1000)number(value/1000,1)+"k" else 
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             Text(label,modifier=Modifier.weight(1f));Text(display,color=Violet)
         }
-        Slider(value=value,onValueChange=onValue,valueRange=range,enabled=enabled,modifier=Modifier.fillMaxWidth())
+        Slider(value=value,onValueChange=onValue,valueRange=range,enabled=enabled,modifier=Modifier.fillMaxWidth().semantics { contentDescription=label })
     }
 }
 
