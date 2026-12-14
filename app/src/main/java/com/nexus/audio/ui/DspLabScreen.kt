@@ -12,6 +12,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.nexus.audio.dsp.*
+import com.nexus.audio.playback.AudioDetails
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -19,10 +20,12 @@ private fun number(value:Float, decimals:Int=1):String=String.format(Locale.US,"
 private fun db(value:Float):String=number(value)+" dB"
 private fun hz(value:Float):String=if(value>=1000)number(value/1000,1)+"k" else number(value,0)
 
-@Composable fun DspLabScreen(playing:Boolean) {
+@Composable fun DspLabScreen(playing:Boolean,source:AudioDetails,title:String) {
     val context=LocalContext.current.applicationContext
     val settings by DspRuntime.settings.collectAsState()
     val meter by DspRuntime.meters.collectAsState()
+    val path by AudiophileRuntime.path.collectAsState()
+    val quality by AudiophileRuntime.settings.collectAsState()
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     var reset by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
@@ -41,7 +44,8 @@ private fun hz(value:Float):String=if(value>=1000)number(value/1000,1)+"k" else 
             SettingRow("DSP engine",if(settings.enabled)"Processing requested" else "Bypass · PCM samples unchanged by DSP",settings.enabled){change { s->s.copy(enabled=it) }}
             Text(when {
                 !fresh -> if(playing)"Waiting for PCM signal" else "Play a track to activate the meters"
-                meter.processing -> "Processing · "+meter.sampleRate+" Hz · "+meter.channels+" ch · PCM16"
+                meter.processing -> "Processing · "+meter.sampleRate+" Hz · "+meter.channels+" ch · "+path.inputEncoding
+                quality.unprocessed -> "Unprocessed mode · app effects bypassed"
                 settings.enabled -> "DSP not applied to this channel configuration"
                 else -> "Bypassed · "+meter.sampleRate+" Hz · "+meter.channels+" ch"
             },color=Violet,style=MaterialTheme.typography.bodyMedium)
@@ -61,6 +65,7 @@ private fun hz(value:Float):String=if(value>=1000)number(value/1000,1)+"k" else 
             }
             Text("2048-point FFT · 24 bands · mono-summed signal · dBFS. Silence and paused playback show no live signal.",color=Muted,style=MaterialTheme.typography.bodyMedium)
         }
+        AudiophilePanel(source,title,playing,settings)
         SectionTitle("Gain and headroom")
         NexusPanel {
             DspSlider("Preamp",settings.preampDb,-24f..6f,db(settings.preampDb),settings.enabled){v->change { it.copy(preampDb=v) }}
@@ -92,7 +97,7 @@ private fun hz(value:Float):String=if(value>=1000)number(value/1000,1)+"k" else 
             if(settings.enabled && !settings.limiter) Text("Limiter disabled. Excess peaks may clip.",color=MaterialTheme.colorScheme.error)
         }
         OutlinedButton(onClick={reset=true},modifier=Modifier.fillMaxWidth()){Text("Reset DSP settings")}
-        Text("Settings are saved locally. Equalizer modes and custom presets are stored locally. High-resolution output and headphone profiles are planned for later phases.",color=Muted)
+        Text("Settings are saved locally. Equalizer modes and custom presets are stored locally. Precision-aware output inspection is available; headphone profiles are planned.",color=Muted)
     }
     if(reset) AlertDialog(onDismissRequest={reset=false},title={Text("Reset DSP?")},text={Text("Restore neutral settings and disable processing.")},
         confirmButton={TextButton(onClick={DspRuntime.update(context,DspSettings());reset=false}){Text("Reset")}},
