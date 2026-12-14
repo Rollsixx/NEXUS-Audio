@@ -1,6 +1,9 @@
 package com.nexus.audio
 
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.ViewTreeObserver
+import com.nexus.audio.performance.PerformanceRuntime
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -44,9 +47,10 @@ class MainActivity : ComponentActivity() {
     private val playlists by lazy { ViewModelProvider(this)[PlaylistViewModel::class.java] }
     private val library by lazy { ViewModelProvider(this)[LibraryViewModel::class.java] }
     override fun onStart() { super.onStart(); DspRuntime.foreground = true; playback.setForeground(true) }
-    override fun onResume() { super.onResume(); library.refresh() }
+    override fun onResume() { super.onResume(); library.refreshIfNeeded() }
     override fun onStop() { DspRuntime.foreground = false; if (!isChangingConfigurations) playback.setForeground(false); super.onStop() }
     override fun onCreate(savedInstanceState: Bundle?) {
+        val started=SystemClock.elapsedRealtime()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         DspRuntime.initialize(this)
@@ -54,27 +58,33 @@ class MainActivity : ComponentActivity() {
         HeadphoneRuntime.initialize(this)
         ListeningRuntime.initialize(this)
         val prefs = getSharedPreferences("nexus_ui", MODE_PRIVATE)
+        val decor=window.decorView
+        decor.viewTreeObserver.addOnPreDrawListener(object:ViewTreeObserver.OnPreDrawListener{
+            override fun onPreDraw():Boolean{
+                if(decor.viewTreeObserver.isAlive)decor.viewTreeObserver.removeOnPreDrawListener(this)
+                PerformanceRuntime.startupMeasured(SystemClock.elapsedRealtime()-started)
+                return true
+            }
+        })
         setContent {
             NexusTheme {
                 var showMini by remember { mutableStateOf(prefs.getBoolean("show_mini", true)) }
                 var motion by remember { mutableStateOf(prefs.getBoolean("motion", true)) }
-                NexusApp(playback, library, playlists, lyrics, metadata, intelligence, studio, showMini, { showMini = it; prefs.edit().putBoolean("show_mini", it).apply() },
+                NexusApp(playback, library, playlists, lyrics, metadata, { intelligence }, { studio }, showMini, { showMini = it; prefs.edit().putBoolean("show_mini", it).apply() },
                     motion, { motion = it; prefs.edit().putBoolean("motion", it).apply() })
             }
         }
     }
 }
 
-@Composable private fun NexusApp(playback: PlaybackViewModel, library: LibraryViewModel, playlists: PlaylistViewModel, lyrics: LyricsViewModel, metadata: MetadataViewModel, intelligence: IntelligenceViewModel, studio: StudioViewModel, showMini: Boolean, onMini: (Boolean) -> Unit, motion: Boolean, onMotion: (Boolean) -> Unit) {
-    val audio by playback.state.collectAsState()
-    val collection by library.state.collectAsState()
-    val playlistState by playlists.state.collectAsState()
+@Composable private fun NexusApp(playback: PlaybackViewModel, library: LibraryViewModel, playlists: PlaylistViewModel, lyrics: LyricsViewModel, metadata: MetadataViewModel, intelligence: () -> IntelligenceViewModel, studio: () -> StudioViewModel, showMini: Boolean, onMini: (Boolean) -> Unit, motion: Boolean, onMotion: (Boolean) -> Unit) {
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { library.refresh() }
     val openTracks = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> playback.importTracks(uris) }
     val appendTracks = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> playback.importTracks(uris, append = true) }
     val pick: () -> Unit = { openTracks.launch(arrayOf("audio/*")) }
     val append: () -> Unit = { appendTracks.launch(arrayOf("audio/*")) }
     var tab by rememberSaveable { mutableStateOf(Destination.HOME) }
+    var diagnosticsOpen by rememberSaveable { mutableStateOf(false) }
     var backupOpen by rememberSaveable { mutableStateOf(false) }
     var analyticsOpen by rememberSaveable { mutableStateOf(false) }
     var studioOpen by rememberSaveable { mutableStateOf(false) }
@@ -95,7 +105,7 @@ class MainActivity : ComponentActivity() {
         bottomBar = {
             if (!playerOpen) {
                 Column {
-                    if (showMini) MiniPlayer(audio, playback::togglePlay, { navigate(Destination.PLAYER) }, playback::next)
+                    if (showMini) { val audio by playback.state.collectAsState(); MiniPlayer(audio, playback::togglePlay, { navigate(Destination.PLAYER) }, playback::next) }
                     HorizontalDivider(color = Line)
                     NavigationBar(containerColor = Obsidian, tonalElevation = 0.dp) {
                         mainDestinations.forEach { destination ->
@@ -115,15 +125,16 @@ class MainActivity : ComponentActivity() {
         Crossfade(targetState = nav.current, modifier = Modifier.fillMaxSize().padding(padding),
             animationSpec = tween(durationMillis = if (motion) 180 else 0), label = "navigation") { route ->
             when (route) {
-                Destination.HOME -> HomeScreen(audio, { navigate(Destination.LIBRARY) }, { navigate(Destination.PLAYER) }, pick)
-                Destination.LIBRARY -> MusicLibraryScreen(collection, library, playback, { permission.launch(audioPermission()) }, pick, playlists, playlistState, metadata, intelligence)
-                Destination.LAB -> if(studioOpen) StudioScreen(collection,studio,playback){studioOpen=false} else DspLabScreen(audio.playing, audio.details, audio.title){studioOpen=true}
+                Destination.HOME -> { val audio by playback.state.collectAsState(); HomeScreen(audio, { navigate(Destination.LIBRARY) }, { navigate(Destination.PLAYER) }, pick) }
+                Destination.LIBRARY -> { val collection by library.state.collectAsState(); val playlistState by playlists.state.collectAsState(); MusicLibraryScreen(collection, library, playback, { permission.launch(audioPermission()) }, pick, playlists, playlistState, metadata, intelligence) }
+                Destination.LAB -> if(studioOpen) { val collection by library.state.collectAsState(); StudioScreen(collection,studio(),playback){studioOpen=false} } else { val audio by playback.state.collectAsState(); DspLabScreen(audio.playing, audio.details, audio.title){studioOpen=true} }
                 Destination.SETTINGS -> when {
+                    diagnosticsOpen -> PerformanceScreen { diagnosticsOpen=false }
                     backupOpen -> BackupScreen { backupOpen=false }
                     analyticsOpen -> ListeningScreen { analyticsOpen=false }
-                    else -> SettingsScreen(showMini, onMini, motion, onMotion, {analyticsOpen=true}, {backupOpen=true})
+                    else -> SettingsScreen(showMini, onMini, motion, onMotion, {analyticsOpen=true}, {backupOpen=true}, {diagnosticsOpen=true})
                 }
-                Destination.PLAYER -> PlayerScreen(audio, playback, { back() }, { navigate(Destination.LIBRARY) }, pick, append, motion, playlists, playlistState, collection.tracks.any { it.uri == audio.currentUri }, lyrics)
+                Destination.PLAYER -> { val audio by playback.state.collectAsState(); val collection by library.state.collectAsState(); val playlistState by playlists.state.collectAsState(); PlayerScreen(audio, playback, { back() }, { navigate(Destination.LIBRARY) }, pick, append, motion, playlists, playlistState, collection.tracks.any { it.uri == audio.currentUri }, lyrics) }
             }
         }
     }
