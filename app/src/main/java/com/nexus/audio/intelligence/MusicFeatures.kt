@@ -1,6 +1,7 @@
 package com.nexus.audio.intelligence
 
 import kotlin.math.*
+import com.nexus.audio.dsp.FftPlan
 
 data class MusicAnalysis(val uri:String,val modified:Long,val size:Long,val seconds:Double,
     val bpm:Double?,val tempoConfidence:Double,val key:String?,val keyConfidence:Double,
@@ -54,6 +55,7 @@ internal fun estimateKey(chroma:DoubleArray):Estimate<String>{
 /** Streaming feature accumulator. Full-rate RMS/peak; bounded low-rate spectral analysis. */
 internal class FeatureAnalyzer(private val rate:Int,private val channels:Int){
     private val n=4096
+    private val plan=FftPlan(n)
     private val step=(rate/12000).coerceAtLeast(1)
     private val spectralRate=rate.toDouble()/step
     private val hop=n/8
@@ -75,15 +77,7 @@ internal class FeatureAnalyzer(private val rate:Int,private val channels:Int){
     }
     private fun spectrum(){
         for(i in 0 until n){re[i]=ring[(cursor+i)%n]*window[i];im[i]=0.0}
-        var j=0
-        for(i in 1 until n){var bit=n shr 1;while(j and bit!=0){j=j xor bit;bit=bit shr 1};j=j xor bit
-            if(i<j){val x=re[i];re[i]=re[j];re[j]=x}}
-        var len=2
-        while(len<=n){val angle=-2*PI/len;val c=cos(angle);val s=sin(angle)
-            for(base in 0 until n step len){var wr=1.0;var wi=0.0
-                for(k in 0 until len/2){val a=base+k;val b=a+len/2;val x=re[b]*wr-im[b]*wi;val y=re[b]*wi+im[b]*wr
-                    re[b]=re[a]-x;im[b]=im[a]-y;re[a]+=x;im[a]+=y;val next=wr*c-wi*s;wi=wr*s+wi*c;wr=next}}
-            len*=2}
+        plan.transform(re,im)
         var flux=0.0
         for(k in 1 until n/2){
             val f=k*spectralRate/n;val power=re[k]*re[k]+im[k]*im[k]
