@@ -8,13 +8,18 @@ import android.net.Uri
 import org.json.JSONObject
 import java.time.LocalDate
 
-internal class ListeningStore(private val context:Context):SQLiteOpenHelper(context,"nexus_listening.db",null,1){
+internal class ListeningStore(private val context:Context):SQLiteOpenHelper(context,"nexus_listening.db",null,2){
     override fun onCreate(db:SQLiteDatabase){
         db.execSQL("CREATE TABLE slices(session TEXT NOT NULL, uri TEXT NOT NULL, title TEXT NOT NULL, artist TEXT NOT NULL, album TEXT NOT NULL, day TEXT NOT NULL, hour INTEGER NOT NULL, started INTEGER NOT NULL, ended INTEGER NOT NULL, millis INTEGER NOT NULL, plays INTEGER NOT NULL, skips INTEGER NOT NULL, PRIMARY KEY(session,day,hour))")
         db.execSQL("CREATE INDEX slices_day ON slices(day)")
         db.execSQL("CREATE INDEX slices_uri ON slices(uri,day)")
+        createIndexes(db)
     }
-    override fun onUpgrade(db:SQLiteDatabase,oldVersion:Int,newVersion:Int){error("Unsupported listening database migration")}
+    override fun onUpgrade(db:SQLiteDatabase,oldVersion:Int,newVersion:Int){if(oldVersion<2)createIndexes(db)}
+    private fun createIndexes(db:SQLiteDatabase){
+        db.execSQL("CREATE INDEX IF NOT EXISTS slices_day_hour ON slices(day,hour)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS slices_started ON slices(started,session)")
+    }
     fun record(slices:List<ListeningSlice>){
         if(slices.isEmpty())return
         val db=writableDatabase
