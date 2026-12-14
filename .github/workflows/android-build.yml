@@ -96,9 +96,11 @@ jobs:
           disable-animations: true
           script: |
             gradle --no-daemon --stacktrace connectedDebugAndroidTest assembleRelease
-            "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --key-pass pass:android --out /tmp/nexus-release-smoke.apk app/build/outputs/apk/release/app-release-unsigned.apk
+            if adb shell pm path com.nexus.audio | grep -q '^package:'; then adb uninstall com.nexus.audio; fi
+            keytool -genkeypair -keystore /tmp/nexus-smoke.jks -storepass android -keypass android -alias smoke -keyalg RSA -keysize 2048 -validity 2 -dname "CN=NEXUS CI smoke test" -noprompt
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks /tmp/nexus-smoke.jks --ks-key-alias smoke --ks-pass pass:android --key-pass pass:android --out /tmp/nexus-release-smoke.apk app/build/outputs/apk/release/app-release-unsigned.apk
             "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify /tmp/nexus-release-smoke.apk
-            adb install -r /tmp/nexus-release-smoke.apk
+            adb install /tmp/nexus-release-smoke.apk
             adb shell am force-stop com.nexus.audio
             adb logcat -c
             adb shell am start -W -n com.nexus.audio/.MainActivity > /tmp/nexus-release-start.txt
@@ -109,6 +111,7 @@ jobs:
             cat /tmp/nexus-release-smoke-log.txt
             if grep -q 'FATAL EXCEPTION' /tmp/nexus-release-smoke-log.txt; then exit 1; fi
             adb shell pidof com.nexus.audio
+            rm -f /tmp/nexus-smoke.jks /tmp/nexus-release-smoke.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with:
