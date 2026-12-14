@@ -12,6 +12,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import com.nexus.audio.dsp.AudiophileRuntime
@@ -64,7 +66,7 @@ import kotlinx.coroutines.delay
             Text(audio.title.ifBlank{"No track selected"},style=MaterialTheme.typography.titleMedium)
             Text(formatPlaybackTime(audio.positionMs)+" / "+formatPlaybackTime(audio.durationMs),color=Muted)
             Slider(value=if(audio.durationMs>0)(audio.positionMs.toDouble()/audio.durationMs).toFloat().coerceIn(0f,1f) else 0f,
-                onValueChange={playback.seek((it*audio.durationMs).toLong())},enabled=audio.seekable)
+                onValueChange={playback.seek((it*audio.durationMs).toLong())},enabled=audio.seekable,modifier=Modifier.semantics{contentDescription="Studio playback position"})
             Button(onClick=playback::togglePlay,enabled=audio.hasTrack){Text(if(audio.playRequested)"Pause" else "Play")}
         }
         SectionTitle("Reference comparison")
@@ -139,9 +141,9 @@ import kotlinx.coroutines.delay
             TextButton(onClick={StudioRuntime.setLoop(null);start=null;end=null},enabled=loop!=null || start!=null || end!=null){Text("Clear loop")}
             Text(if(loop!=null)"Loop active · approximate seek-based timing" else "Loop requires at least 500 ms and B at least 300 ms before track end.",color=Muted)
             Text("Speed: "+fmt(speed.toDouble())+"×")
-            Slider(value=speed,onValueChange={speed=it},onValueChangeFinished={playback.studioParameters(speed,2f.pow(pitch/12))},valueRange=.5f..2f,enabled=canTime)
+            Slider(value=speed,onValueChange={speed=it},onValueChangeFinished={playback.studioParameters(speed,2f.pow(pitch/12))},valueRange=.5f..2f,enabled=canTime,modifier=Modifier.semantics{contentDescription="Playback speed"})
             Text("Pitch: "+fmt(pitch.toDouble())+" semitones")
-            Slider(value=pitch,onValueChange={pitch=it},onValueChangeFinished={playback.studioParameters(speed,2f.pow(pitch/12))},valueRange=-12f..12f,enabled=canTime)
+            Slider(value=pitch,onValueChange={pitch=it},onValueChangeFinished={playback.studioParameters(speed,2f.pow(pitch/12))},valueRange=-12f..12f,enabled=canTime,modifier=Modifier.semantics{contentDescription="Pitch semitones"})
             TextButton(onClick={speed=1f;pitch=0f;playback.studioParameters(1f,1f)}){Text("Reset speed and pitch")}
             Text("Requested Media3 speed/pitch; available only on observed PCM16 path outside unprocessed mode. Resets when leaving Studio.",color=Muted)
         }
