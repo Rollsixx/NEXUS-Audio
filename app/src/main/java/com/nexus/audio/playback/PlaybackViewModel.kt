@@ -14,6 +14,9 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.PlaybackParameters
+import com.nexus.audio.dsp.AudiophileRuntime
+import com.nexus.audio.studio.StudioRuntime
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -215,6 +218,18 @@ class PlaybackViewModel(private val app: Application) : AndroidViewModel(app) {
                 p.play()
             }
         }
+    }
+    fun studioParameters(speed:Float,pitch:Float)=withPlayer { p ->
+        if(speed==1f && pitch==1f || (!AudiophileRuntime.settings.value.unprocessed && AudiophileRuntime.path.value.outputEncoding=="16-bit PCM")){
+            p.playbackParameters=PlaybackParameters(speed.coerceIn(.5f,2f),pitch.coerceIn(.5f,2f))
+        }
+    }
+    fun compareAt(uri:String,position:Long,maxPosition:Long)=withPlayer { p ->
+        val i=(0 until p.mediaItemCount).firstOrNull{p.getMediaItemAt(it).sourceUri()==uri} ?: return@withPlayer
+        StudioRuntime.setLoop(null)
+        p.seekTo(i,position.coerceIn(0L,maxPosition.coerceAtLeast(0)))
+        if(p.playbackState==Player.STATE_IDLE)p.prepare()
+        p.play()
     }
     fun seek(position: Long) = withPlayer { p ->
         if (p.isCurrentMediaItemSeekable && p.duration > 0) p.seekTo(position.coerceIn(0L, p.duration))
