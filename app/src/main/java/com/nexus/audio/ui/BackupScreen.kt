@@ -1,8 +1,8 @@
 package com.nexus.audio.ui
 
-import android.app.Activity
 import android.content.Intent
 import android.os.Process
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,8 +19,8 @@ import org.json.JSONObject
 import java.util.Locale
 
 @Composable fun BackupScreen(back:()->Unit){
-    val activity=LocalContext.current as Activity
-    val context=activity.applicationContext
+    val activity=LocalActivity.current
+    val context=LocalContext.current.applicationContext
     val repo=remember(context){BackupRepository(context)}
     val scope=rememberCoroutineScope()
     var selected by remember{mutableStateOf(BackupGroup.entries.toSet())}
@@ -130,7 +130,7 @@ import java.util.Locale
                         withContext(Dispatchers.IO){BackupRuntime.stage(context,data)}
                         pending=true;imported=null;message="Restore staged. Close and reopen to apply."
                     }
-                    "restart"->{activity.stopService(Intent(activity,PlaybackService::class.java));activity.finishAndRemoveTask();Process.killProcess(Process.myPid())}
+                    "restart"->{if(activity!=null){activity.stopService(Intent(activity,PlaybackService::class.java));activity.finishAndRemoveTask();Process.killProcess(Process.myPid())}else message="Close the app and reopen it to apply the staged operation."}
                 }
             }){Text(if(action=="restart")"Close app" else "Confirm")}},dismissButton={TextButton(onClick={confirmation=""}){Text("Cancel")}})
     }
