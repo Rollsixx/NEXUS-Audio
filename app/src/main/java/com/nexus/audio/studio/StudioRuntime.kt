@@ -61,6 +61,7 @@ internal class MonitorProcessor(private val rate:Int,private val channels:Int){
     }
 }
 internal class LiveScope(private val channels:Int,rate:Int){
+    init { require(channels in 1..8 && rate>0) { "Invalid scope PCM format" } }
     private val step=(rate/2000).coerceAtLeast(1)
     private val left=FloatArray(256);private val right=FloatArray(256)
     private var count=0L;private var sum=0.0;private var ll=0.0;private var rr=0.0;private var lr=0.0
