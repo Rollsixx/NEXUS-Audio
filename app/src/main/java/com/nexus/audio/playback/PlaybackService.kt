@@ -17,6 +17,8 @@ import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.nexus.audio.MainActivity
+import com.nexus.audio.dsp.DspRuntime
+import com.nexus.audio.dsp.DspRenderersFactory
 
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
@@ -49,7 +51,8 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         store = SessionStore(this)
-        player = ExoPlayer.Builder(this).build().apply {
+        DspRuntime.initialize(this)
+        player = ExoPlayer.Builder(this, DspRenderersFactory(this)).build().apply {
             setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             setHandleAudioBecomingNoisy(true)
             setWakeMode(C.WAKE_MODE_LOCAL)
@@ -100,6 +103,7 @@ class PlaybackService : MediaSessionService() {
             session?.release()
             session = null
             player.release()
+            DspRuntime.clearMeters()
         }
         super.onDestroy()
     }
