@@ -10,7 +10,9 @@ object DspRuntime {
     val settings=mutable.asStateFlow()
     private val meterState=MutableStateFlow(DspMeter())
     val meters=meterState.asStateFlow()
-    @Volatile internal var analyze=false
+    @Volatile internal var labVisible=false
+    @Volatile internal var foreground=false
+    internal val analyze: Boolean get() = labVisible && foreground
     private var initialized=false
     @Synchronized fun initialize(context:Context) {
         if(initialized)return
