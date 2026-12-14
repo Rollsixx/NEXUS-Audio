@@ -46,13 +46,15 @@ internal class FilterBank(bands:List<EqBand>,rate:Int,channels:Int) {
     private val z1=Array(channels){DoubleArray(filters.size)}
     private val z2=Array(channels){DoubleArray(filters.size)}
     fun process(channel:Int,input:Float):Float {
+        if(filters.isEmpty())return if(input.isFinite())input else 0f
+        val state1=z1[channel];val state2=z2[channel]
         var x=input.toDouble()
         for(i in filters.indices) {
-            val c=filters[i];val y=c.b0*x+z1[channel][i]
-            z1[channel][i]=c.b1*x-c.a1*y+z2[channel][i]
-            z2[channel][i]=c.b2*x-c.a2*y
-            if(!y.isFinite() || !z1[channel][i].isFinite() || !z2[channel][i].isFinite()){
-                z1[channel][i]=0.0;z2[channel][i]=0.0;return 0f
+            val c=filters[i];val y=c.b0*x+state1[i]
+            state1[i]=c.b1*x-c.a1*y+state2[i]
+            state2[i]=c.b2*x-c.a2*y
+            if(!y.isFinite() || !state1[i].isFinite() || !state2[i].isFinite()){
+                state1[i]=0.0;state2[i]=0.0;return 0f
             }
             x=y
         }
