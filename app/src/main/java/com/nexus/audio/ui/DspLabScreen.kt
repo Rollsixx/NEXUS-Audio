@@ -69,6 +69,7 @@ private fun hz(value:Float):String=if(value>=1000)number(value/1000,1)+"k" else 
             DspSlider("Bass enhancement",settings.bassDb,0f..12f,db(settings.bassDb),settings.enabled){v->change { it.copy(bassDb=v) }}
             Text("Low-frequency boost around 120 Hz.",color=Muted,style=MaterialTheme.typography.bodyMedium)
         }
+        EqualizerPanel(settings,live.sampleRate)
         SectionTitle("Stereo image")
         NexusPanel {
             SettingRow("Mono","Sum left and right; preserve stereo channel layout",settings.mono){change { s->s.copy(mono=it) }}
@@ -91,7 +92,7 @@ private fun hz(value:Float):String=if(value>=1000)number(value/1000,1)+"k" else 
             if(settings.enabled && !settings.limiter) Text("Limiter disabled. Excess peaks may clip.",color=MaterialTheme.colorScheme.error)
         }
         OutlinedButton(onClick={reset=true},modifier=Modifier.fillMaxWidth()){Text("Reset DSP settings")}
-        Text("Settings are saved locally. Advanced equalization, high-resolution output and headphone profiles are planned for later phases.",color=Muted)
+        Text("Settings are saved locally. Equalizer modes and custom presets are stored locally. High-resolution output and headphone profiles are planned for later phases.",color=Muted)
     }
     if(reset) AlertDialog(onDismissRequest={reset=false},title={Text("Reset DSP?")},text={Text("Restore neutral settings and disable processing.")},
         confirmButton={TextButton(onClick={DspRuntime.update(context,DspSettings());reset=false}){Text("Reset")}},
