@@ -139,6 +139,7 @@ class PlaybackService : MediaSessionService() {
                 }
             }
         }
+        serviceScope.launch { ListeningRuntime.enabled.collect { enabled -> if(enabled)ListeningRuntime.observe(player) } }
         handler.postDelayed(checkpoint, 5000)
         handler.post(sleepCheck)
         handler.post(loopCheck)
