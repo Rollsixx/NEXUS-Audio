@@ -32,6 +32,10 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
             debounce = viewModelScope.launch { delay(900); refresh() }
         }
     }
+    fun refreshIfNeeded() {
+        val allowed=app.checkSelfPermission(audioPermission())==PackageManager.PERMISSION_GRANTED
+        if(allowed!=mutable.value.authorized || (!observing && allowed) || mutable.value.error!=null)refresh()
+    }
     fun refresh() {
         val allowed = app.checkSelfPermission(audioPermission()) == PackageManager.PERMISSION_GRANTED
         scanJob?.cancel()
@@ -47,9 +51,10 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
         mutable.update { it.copy(authorized = true, loading = true, error = null) }
         scanJob = viewModelScope.launch {
             try {
-                val previous = withContext(Dispatchers.IO) { runCatching { cache.read() }.getOrDefault(emptyList()) }
+                val existing=mutable.value.tracks
+                val previous = if(existing.isNotEmpty())existing else withContext(Dispatchers.IO) { runCatching { cache.read() }.getOrDefault(emptyList()) }
                 if (mutable.value.tracks.isEmpty() && previous.isNotEmpty()) mutable.update { it.copy(tracks = previous, cached = true) }
-                val fresh = withContext(Dispatchers.IO) { repo.scan(previous).also { cache.replace(it) } }
+                val fresh = withContext(Dispatchers.IO) { repo.scan(previous).also { currentCoroutineContext().ensureActive();if(it!=previous)cache.replace(it) } }
                 mutable.update { it.copy(tracks = fresh, loading = false, cached = false, error = null) }
             } catch (e: CancellationException) { throw e }
             catch (e: SecurityException) {
