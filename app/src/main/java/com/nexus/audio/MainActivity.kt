@@ -13,6 +13,7 @@ import com.nexus.audio.playlist.PlaylistViewModel
 import com.nexus.audio.lyrics.LyricsViewModel
 import com.nexus.audio.metadata.MetadataViewModel
 import com.nexus.audio.dsp.DspRuntime
+import com.nexus.audio.dsp.AudiophileRuntime
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
@@ -43,6 +44,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         DspRuntime.initialize(this)
+        AudiophileRuntime.initialize(this)
         val prefs = getSharedPreferences("nexus_ui", MODE_PRIVATE)
         setContent {
             NexusTheme {
@@ -104,7 +106,7 @@ class MainActivity : ComponentActivity() {
             when (route) {
                 Destination.HOME -> HomeScreen(audio, { navigate(Destination.LIBRARY) }, { navigate(Destination.PLAYER) }, pick)
                 Destination.LIBRARY -> MusicLibraryScreen(collection, library, playback, { permission.launch(audioPermission()) }, pick, playlists, playlistState, metadata)
-                Destination.LAB -> DspLabScreen(audio.playing)
+                Destination.LAB -> DspLabScreen(audio.playing, audio.details, audio.title)
                 Destination.SETTINGS -> SettingsScreen(showMini, onMini, motion, onMotion)
                 Destination.PLAYER -> PlayerScreen(audio, playback, { back() }, { navigate(Destination.LIBRARY) }, pick, append, motion, playlists, playlistState, collection.tracks.any { it.uri == audio.currentUri }, lyrics)
             }
