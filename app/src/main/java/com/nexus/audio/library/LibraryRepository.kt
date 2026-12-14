@@ -21,10 +21,12 @@ internal class LibraryRepository(private val context: Context) {
             try { resolver.query(audio, extended, null, null, null) }
             catch (_: IllegalArgumentException) { resolver.query(audio, columns, null, null, null) }
         } else resolver.query(audio, columns, null, null, null)
+        val jobContext=currentCoroutineContext()
         val rows = requireNotNull(cursor) { "MediaStore returned no cursor" }.use { c ->
             buildList {
+                val indices=(extended).associateWith { c.getColumnIndex(it) }
                 fun str(key: String): String {
-                    val i = c.getColumnIndex(key)
+                    val i = indices[key] ?: -1
                     return if (i < 0 || c.isNull(i)) "" else c.getString(i).orEmpty().trim().takeUnless { it.equals("<unknown>", true) }.orEmpty()
                 }
                 fun number(key: String): Long {
@@ -32,6 +34,7 @@ internal class LibraryRepository(private val context: Context) {
                     return if (i < 0 || c.isNull(i)) 0 else c.getLong(i)
                 }
                 while (c.moveToNext()) {
+                    jobContext.ensureActive()
                     val volume = str("volume_name").ifBlank { MediaStore.VOLUME_EXTERNAL }
                     val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.getContentUri(volume), number("_id")).toString()
                     val name = str("_display_name").ifBlank { "Local audio" }
