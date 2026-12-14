@@ -80,7 +80,9 @@ private fun freq(value:Float)=if(value>=1000)fmt(value/1000,2)+" kHz" else fmt(v
         Text("Calculated EQ response · ${if(sampleRate>0)rate.toString()+" Hz PCM" else "48 kHz reference"}",color=Muted,style=MaterialTheme.typography.bodyMedium)
         EqResponsePlot(response)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-            listOf("20 Hz","100","1k","10k",freq(response.lastOrNull()?.first ?: 20000f)).forEach {Text(it,color=Muted,style=MaterialTheme.typography.labelSmall)}
+            Text("20 Hz",color=Muted,style=MaterialTheme.typography.labelSmall)
+            Text("Log frequency",color=Muted,style=MaterialTheme.typography.labelSmall)
+            Text(freq(response.lastOrNull()?.first ?: 20000f),color=Muted,style=MaterialTheme.typography.labelSmall)
         }
         Text("EQ boost allowance: "+fmt(eq.boostBoundDb)+" dB · conservative sum of section maxima",color=Violet)
         Text("Graph shows EQ only, before headroom, bass and dynamics. Bands at or above Nyquist are skipped.",color=Muted,style=MaterialTheme.typography.bodyMedium)
