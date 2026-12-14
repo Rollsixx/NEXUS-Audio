@@ -5,14 +5,16 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-internal class PlaylistStore(context: Context) : SQLiteOpenHelper(context, "nexus_playlists.db", null, 1) {
+internal class PlaylistStore(context: Context) : SQLiteOpenHelper(context, "nexus_playlists.db", null, 2) {
     override fun onConfigure(db: SQLiteDatabase) { db.setForeignKeyConstraintsEnabled(true) }
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE playlists (id TEXT PRIMARY KEY, name TEXT NOT NULL, updated INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE entries (playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE, uri TEXT NOT NULL, position INTEGER NOT NULL, PRIMARY KEY(playlist_id, uri))")
+        createIndexes(db)
         db.execSQL("INSERT INTO playlists VALUES ('favorites','Favorites',0)")
     }
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) { if(oldVersion<2)createIndexes(db) }
+    private fun createIndexes(db:SQLiteDatabase){db.execSQL("CREATE INDEX IF NOT EXISTS entries_order ON entries(playlist_id,position)") }
     fun read(): List<Playlist> {
         val db = readableDatabase
         val entries = mutableMapOf<String, MutableList<String>>()
