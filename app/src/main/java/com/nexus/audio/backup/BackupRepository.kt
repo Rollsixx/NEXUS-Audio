@@ -51,7 +51,7 @@ internal class BackupRepository(private val context:Context){
             if(t!=null && value!=null)put(key,if(value is Set<*>)JSONArray(value.toList()) else value)
         }
     }
-    private fun contentUri(s:String){require(s.length<=8192 && Uri.parse(s).scheme=="content"){"Invalid local track reference"}}
+    private fun contentUri(s:String){require(s.length<=8192 && Uri.parse(s).scheme=="content" && !Uri.parse(s).authority.isNullOrBlank()){"Invalid local track reference"}}
     private fun validatePrefs(name:String,p:JSONObject){
         require(p.length()<=50000)
         for(k in p.keys()){
@@ -159,6 +159,7 @@ internal class BackupRepository(private val context:Context){
                     LocalDate.parse(row.getString(5));require(row.getInt(6) in 0..23 && row.getLong(8)>=row.getLong(7) && row.getLong(9)>=0 && row.getLong(10) in 0..1 && row.getLong(11) in 0..1)
                 }
                 if(t.name=="entries")require(row.getLong(2)>=0)
+                if(t.name=="features")require(row.getLong(1)>=0 && row.getLong(2)>=0 && row.getDouble(3)>0 && row.getLong(15)>=0)
             }
         }
     }
@@ -241,7 +242,9 @@ internal class BackupRepository(private val context:Context){
     fun read(uri:Uri):Map<BackupGroup,JSONObject> =
         requireNotNull(context.contentResolver.openInputStream(uri)).use{BackupFormat.decode(readBounded(it,MAX_BACKUP_BYTES))}.also(::validate)
     fun export(uri:Uri,groups:Set<BackupGroup>){
-        val bytes=BackupFormat.encode(snapshot(groups))
+        val data=snapshot(groups)
+        validate(data)
+        val bytes=BackupFormat.encode(data)
         requireNotNull(context.contentResolver.openOutputStream(uri,"wt")).use{it.write(bytes)}
     }
 }
