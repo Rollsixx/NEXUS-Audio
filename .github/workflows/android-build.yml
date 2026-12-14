@@ -99,6 +99,7 @@ jobs:
             adb uninstall com.nexus.audio
             "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --key-pass pass:android --out /tmp/nexus-release-smoke.apk app/build/outputs/apk/release/app-release-unsigned.apk
             adb install /tmp/nexus-release-smoke.apk
+            adb logcat -c
             adb shell am start -W -n com.nexus.audio/.MainActivity
             sleep 5
             adb shell pidof com.nexus.audio
