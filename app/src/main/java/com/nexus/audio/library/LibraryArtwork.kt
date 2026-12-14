@@ -22,14 +22,19 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
-private object ArtworkLoader {
+internal object ArtworkLoader {
     private val slots = Semaphore(2)
     private val cache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
     }
     private val missing = LruCache<String, Boolean>(2000)
-    suspend fun load(context: Context, uri: String, modified: Long): Bitmap? = withContext(Dispatchers.IO) {
-        val key = "$uri:$modified"
+    fun trim(level:Int){
+        if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN){cache.trimToSize(6*1024*1024);missing.evictAll()}
+        if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)cache.evictAll()
+    }
+    fun bytes():Int=cache.size()
+    suspend fun load(context: Context, uri: String, modified: Long, maxPixels:Int=768): Bitmap? = withContext(Dispatchers.IO) {
+        val key = "$uri:$modified:$maxPixels"
         cache.get(key)?.let { return@withContext it }
         if (missing.get(key) == true) return@withContext null
         slots.withPermit {
@@ -38,11 +43,11 @@ private object ArtworkLoader {
             val retriever = MediaMetadataRetriever()
             val bitmap = try {
                 retriever.setDataSource(context, Uri.parse(uri))
-                retriever.embeddedPicture?.let { bytes ->
+                retriever.embeddedPicture?.takeIf { it.size<=12*1024*1024 }?.let { bytes ->
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                     var sample = 1
-                    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 768) sample *= 2
+                    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > maxPixels) sample *= 2
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
                 }
             } catch (_: Exception) { null }
@@ -53,16 +58,16 @@ private object ArtworkLoader {
     }
 }
 
-@Composable fun LibraryArtwork(uri: String?, modifier: Modifier = Modifier, modified: Long = 0L) {
+@Composable fun LibraryArtwork(uri: String?, modifier: Modifier = Modifier, modified: Long = 0L, maxPixels:Int=768) {
     val context = LocalContext.current.applicationContext
-    var bitmap by remember(uri, modified) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(uri, modified) {
-        bitmap = uri?.takeIf { it.isNotBlank() }?.let { ArtworkLoader.load(context, it, modified) }
+    var bitmap by remember(uri, modified,maxPixels) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(uri, modified,maxPixels) {
+        bitmap = uri?.takeIf { it.isNotBlank() }?.let { ArtworkLoader.load(context, it, modified,maxPixels) }
     }
     Box(modifier.clip(RoundedCornerShape(12.dp))) {
         val loaded = bitmap
         if (loaded == null) Artwork(Modifier.matchParentSize())
-        else Image(loaded.asImageBitmap(), contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+        else Image(remember(loaded){loaded.asImageBitmap()}, contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
     }
 }
 
@@ -71,7 +76,7 @@ private object ArtworkLoader {
     var accent by remember(uri, modified) { mutableStateOf(com.nexus.audio.ui.Violet) }
     LaunchedEffect(uri, modified) {
         val source = uri ?: return@LaunchedEffect
-        val bitmap = ArtworkLoader.load(context, source, modified) ?: return@LaunchedEffect
+        val bitmap = ArtworkLoader.load(context, source, modified,192) ?: return@LaunchedEffect
         accent = withContext(Dispatchers.Default) {
             val hsv = FloatArray(3)
             val bins = FloatArray(24)
