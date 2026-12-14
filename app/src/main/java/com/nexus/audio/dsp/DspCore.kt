@@ -3,7 +3,7 @@ package com.nexus.audio.dsp
 import kotlin.math.*
 
 /** Stateful, allocation-free per-frame processor. All calls belong to the audio thread. */
-internal class DspCore(private val rate:Int, private val channels:Int) {
+internal class DspCore(private val rate:Int, private val channels:Int, private val positiveLimit:Float=32767f/32768f) {
     private var settings=DspSettings()
     private val low=FloatArray(channels)
     private val equalizer=EqProcessor(rate,channels)
@@ -67,8 +67,8 @@ internal class DspCore(private val rate:Int, private val channels:Int) {
         compressionReduction=compGain;limiterReduction=limitGain
         for(i in 0 until channels) {
             val x=frame[i]*compGain*limitGain
-            if(x>32767f/32768f || x< -1f)clipped++
-            frame[i]=x.coerceIn(-1f,32767f/32768f)
+            if(x>positiveLimit || x< -1f)clipped++
+            frame[i]=x.coerceIn(-1f,positiveLimit)
         }
     }
     fun reductionDb():Float=if(settings.enabled && settings.compressor) -levelDb(compGain) else 0f
