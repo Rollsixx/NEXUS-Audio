@@ -66,6 +66,8 @@ object BackupRuntime{
     }
 }
 class NexusApplication:Application(){
+    override fun onTrimMemory(level:Int){super.onTrimMemory(level);com.nexus.audio.library.ArtworkLoader.trim(level)}
+    override fun onLowMemory(){super.onLowMemory();com.nexus.audio.library.ArtworkLoader.trim(80)}
     override fun onCreate(){
         super.onCreate()
         // A failed rollback must not expose partially restored data to live stores.
