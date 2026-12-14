@@ -1,0 +1,18 @@
+# Phase 15 — Producer Studio
+
+Version 0.15.0 — source milestone, no APK build requested.
+
+## Implementation
+- Audio Lab > Producer Studio. Choose two visible indexed library tracks, confirm replacement of the playback queue, then switch A/B at the same elapsed time, clamped to the destination duration. No sample-accurate transition or automatic level matching.
+- Source measurements share the bounded Phase 14 PCM decoder (first 120 seconds, local media only, cancellable between buffers). Half-second peak-envelope waveform, all-channel RMS and sample peak, approximate four-times cubic intersample peak, approximate gated LUFS for mono/stereo using existing RBJ high shelf/high pass to approximate K weighting. 400 ms blocks with 75% overlap, absolute -70 and relative -10 dB gating. No standardized true-peak FIR, standards conformance tests or LUFS claim for multichannel. Reports remain in ViewModel memory until replaced; JSON export is persistent.
+- Stereo correlation uses normalized cross-product, mono fold-down level change relative to stereo mean-square, live RMS/correlation and mid/side vectorscope from actual buffered PCM before studio monitor and output quantization. Scope data is sampled, not acoustic/hardware measurement. Live measurement enabled only when Studio visible and app foreground.
+- Independent temporary stereo, mono, mid, side, left/right monitoring and low (<250 Hz), mid (250–2000 Hz), high (>2 kHz) isolation using biquads. Side output retains opposite-polarity stereo channels. Monitoring bypassed for unsupported channels, unprocessed mode and when not foreground. Monitor filters reset on setting change; transitions not guaranteed click-free.
+- Service-owned seek-based loop checks position every 50 ms; tied to media ID, minimum 500 ms span and B at least 300 ms before track end. Not sample accurate, may overshoot or pause briefly. Loop disabled on track change or studio exit. Speed 0.5–2x and pitch +/-12 semitones via Media3 PlaybackParameters on observed PCM16 path only; not available on float-output or unprocessed paths. Resets when leaving studio. Decoder and route behavior remain device dependent.
+- Timestamped notes per content URI, local SharedPreferences JSON, 2000 total notes, 1000 characters per note. Seek to note, delete with confirmation, survives restart; moved/reindexed tracks may need manual reassociation. Report export uses Android document picker; includes source measurements, waveform bins, notes and explicit measurement limitations, excludes URI and audio bytes.
+- Seven JVM tests written for gating, coherent/opposite stereo, intersample estimate, monitor routing, live scope and loop boundaries. No dependencies added; offline operation.
+
+## Verification boundaries
+No Android compilation, lint, unit-test execution or APK generation performed this phase. Phase 13 remains last compiled APK, with physical-device acceptance pending. Phase 14 and 15 source changes require integration testing at the next scheduled APK milestone (Phase 17).
+Measurements cover at most first 120 seconds; short tracks may yield unavailable loudness. Approximate K weighting and cubic true-peak interpolation are not BS.1770-certified or mastering/compliance measurements. No realtime integrated LUFS or realtime true peak meter (source report only), automatic reference gain matching, waveform editing, full DAW time stretch, or hardware output measurement. Source analysis can compete for decoder/CPU resources with playback and Phase 14 scan; cancellation/CPU load, notes persistence, route changes and monitoring/loop accuracy require real-device tests.
+
+Next: Phase 16 — Listening Analytics. Next planned APK: Phase 17.
