@@ -32,7 +32,7 @@ internal class ListeningStore(private val context:Context):SQLiteOpenHelper(cont
         }finally{db.endTransaction()}
     }
     fun clear(){
-        writableDatabase.execSQL("PRAGMA secure_delete=ON")
+        writableDatabase.rawQuery("PRAGMA secure_delete=ON",null).use{it.moveToFirst()}
         writableDatabase.delete("slices",null,null)
     }
     fun summary(period:ListeningPeriod,today:LocalDate):ListeningSummary{
