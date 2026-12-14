@@ -14,6 +14,7 @@ import com.nexus.audio.lyrics.LyricsViewModel
 import com.nexus.audio.metadata.MetadataViewModel
 import com.nexus.audio.dsp.DspRuntime
 import com.nexus.audio.dsp.AudiophileRuntime
+import com.nexus.audio.dsp.HeadphoneRuntime
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
@@ -45,6 +46,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         DspRuntime.initialize(this)
         AudiophileRuntime.initialize(this)
+        HeadphoneRuntime.initialize(this)
         val prefs = getSharedPreferences("nexus_ui", MODE_PRIVATE)
         setContent {
             NexusTheme {
