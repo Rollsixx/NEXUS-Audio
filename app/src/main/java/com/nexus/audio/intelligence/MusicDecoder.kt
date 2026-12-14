@@ -15,11 +15,19 @@ import java.nio.ByteOrder
 
 /** Decode a bounded prefix, never play or alter the source file. */
 internal suspend fun analyzeTrack(context:Context,track:LibraryTrack):MusicAnalysis {
+    var analyzer:FeatureAnalyzer?=null
+    decodeTrack(context,track.uri){rate,channels,frame->
+        val a=analyzer ?: FeatureAnalyzer(rate,channels).also{analyzer=it}
+        a.add(frame)
+    }
+    return requireNotNull(analyzer){"No decoded audio"}.finish(track.uri,track.modifiedSeconds,track.sizeBytes)
+}
+internal suspend fun decodeTrack(context:Context,uri:String,onFrame:(Int,Int,FloatArray)->Unit) {
     val extractor=MediaExtractor()
     var codec:MediaCodec?=null
     var started=false
     try {
-        extractor.setDataSource(context,Uri.parse(track.uri),null)
+        extractor.setDataSource(context,Uri.parse(uri),null)
         val index=(0 until extractor.trackCount).firstOrNull { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/")==true }
             ?: error("No audio track")
         extractor.selectTrack(index)
@@ -28,12 +36,11 @@ internal suspend fun analyzeTrack(context:Context,track:LibraryTrack):MusicAnaly
         var rate=format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
         var channels=format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
         var encoding=AudioFormat.ENCODING_PCM_16BIT
-        var analyzer:FeatureAnalyzer?=null
         var frames=0L
         var frame=FloatArray(0)
         fun consume(buffer:ByteBuffer){
             require(rate in 8000..192000 && channels in 1..8){"Unsupported decoded format"}
-            if(analyzer==null){analyzer=FeatureAnalyzer(rate,channels);frame=FloatArray(channels)}
+            if(frame.isEmpty())frame=FloatArray(channels)
             val width=when(encoding){AudioFormat.ENCODING_PCM_16BIT->2;AudioFormat.ENCODING_PCM_FLOAT,AudioFormat.ENCODING_PCM_32BIT->4;AudioFormat.ENCODING_PCM_24BIT_PACKED->3;AudioFormat.ENCODING_PCM_8BIT->1;else->error("Unsupported PCM encoding")}
             buffer.order(ByteOrder.nativeOrder())
             while(buffer.remaining()>=width*channels && frames<rate*120L){
@@ -44,7 +51,7 @@ internal suspend fun analyzeTrack(context:Context,track:LibraryTrack):MusicAnaly
                     AudioFormat.ENCODING_PCM_24BIT_PACKED->{val x=(buffer.get().toInt() and 255) or ((buffer.get().toInt() and 255) shl 8) or (buffer.get().toInt() shl 16);x/8388608f}
                     else->((buffer.get().toInt() and 255)-128)/128f
                 }
-                analyzer!!.add(frame);frames++
+                onFrame(rate,channels,frame);frames++
             }
         }
         val deadline=SystemClock.elapsedRealtime()+180000L
@@ -80,7 +87,7 @@ internal suspend fun analyzeTrack(context:Context,track:LibraryTrack):MusicAnaly
                 if(o==MediaCodec.INFO_OUTPUT_FORMAT_CHANGED){
                     val f=decoder.outputFormat
                     val newRate=f.getInteger(MediaFormat.KEY_SAMPLE_RATE);val newChannels=f.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-                    require(analyzer==null || (rate==newRate && channels==newChannels)){"Decoded format changed mid-track"}
+                    require(frames==0L || (rate==newRate && channels==newChannels)){"Decoded format changed mid-track"}
                     rate=newRate;channels=newChannels
                     encoding=if(f.containsKey(MediaFormat.KEY_PCM_ENCODING))f.getInteger(MediaFormat.KEY_PCM_ENCODING) else AudioFormat.ENCODING_PCM_16BIT
                 }else if(o>=0){
@@ -95,7 +102,7 @@ internal suspend fun analyzeTrack(context:Context,track:LibraryTrack):MusicAnaly
                 }
             }
         }
-        return requireNotNull(analyzer){"No decoded audio"}.finish(track.uri,track.modifiedSeconds,track.sizeBytes)
+        require(frames>0){"No decoded audio"}
     }finally{
         if(started)runCatching{codec?.stop()}
         runCatching{codec?.release()};extractor.release()
