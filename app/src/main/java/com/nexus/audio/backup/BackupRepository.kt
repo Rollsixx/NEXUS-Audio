@@ -23,7 +23,7 @@ internal class BackupRepository(private val context:Context){
     private val lyricName=Regex("[a-f0-9]{64}\\.json")
     private val lyricKey=Regex("[a-f0-9]{64}")
     private val specs=mapOf(
-        "nexus_ui" to mapOf("show_mini" to "b","motion" to "b"),
+        "nexus_ui" to mapOf("show_mini" to "b","motion" to "b","restore_queue" to "b"),
         "nexus_library" to mapOf("hidden" to "set"),
         "nexus_playback_session" to mapOf("queue" to "s","index" to "i","position" to "l","shuffle" to "b","repeat" to "i"),
         "nexus_dsp" to (listOf("enabled","headroom","mono","compressor","limiter").associateWith{"b"}+
