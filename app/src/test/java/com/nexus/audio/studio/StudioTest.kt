@@ -47,13 +47,23 @@ class StudioTest {
         p.process(frame);assertArrayEquals(floatArrayOf(.2f,-.2f),frame,.00001f)
     }
     @Test fun scopeUsesObservedStereoSamples(){
-        val scope=LiveScope(48000,2)
+        val scope=LiveScope(channels=2,rate=48000)
         repeat(4800){scope.add(floatArrayOf(.5f,-.5f))}
         val result=scope.snapshot(100)
         assertEquals(-1.0,result.correlation!!,.0001)
         assertEquals(-6.0206,result.rms,.001)
         assertTrue(result.points.isNotEmpty())
         assertEquals(100L,result.timestamp)
+    }
+    @Test fun scopeSilenceAndMonoDoNotInventCorrelation(){
+        val silent=LiveScope(channels=2,rate=48000)
+        repeat(4800){silent.add(floatArrayOf(0f,0f))}
+        assertNull(silent.snapshot(100).correlation)
+        val mono=LiveScope(channels=1,rate=48000)
+        repeat(4800){mono.add(floatArrayOf(.5f))}
+        val result=mono.snapshot(100)
+        assertNull(result.correlation)
+        assertEquals(-6.0206,result.rms,.001)
     }
     @Test fun loopBoundariesAndTrackIdentity(){
         val loop=LoopRegion("a",1000,2000)
