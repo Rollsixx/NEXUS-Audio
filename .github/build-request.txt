@@ -1,1 +1,1 @@
-NEXUS Audio 0.19.0 — Release candidate QA build request 2 (library state lint fix)
+NEXUS Audio 1.0.0 — final release preparation build request 1
