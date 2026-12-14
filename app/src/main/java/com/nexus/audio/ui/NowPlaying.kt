@@ -122,7 +122,7 @@ private data class CoverKey(val uri: String?, val modified: Long)
                     OutlinedButton(onClick = { playlistUri = audio.currentUri }, enabled = !playlistState.loading, modifier = Modifier.weight(1f)) { Text("Add to playlist") }
                 }
             }
-            if (audio.hasTrack) Text(audio.details.mime?.removePrefix("audio/")?.uppercase() ?: "Local audio", color = accent, style = MaterialTheme.typography.labelMedium)
+            if (audio.hasTrack) Text(listOfNotNull(audio.details.mime?.removePrefix("audio/")?.uppercase() ?: "Local audio", audio.details.sampleRate?.let { "$it Hz" },audio.details.bitDepth?.let { "$it-bit" }).joinToString(" · "), color = accent, style = MaterialTheme.typography.labelMedium)
             audio.error?.let { message -> NexusPanel { Text(message, color = MaterialTheme.colorScheme.error); TextButton(onClick = playback::retry) { Text("Retry") } } }
             if (!audio.hasTrack) Button(onClick = onPick, modifier = Modifier.fillMaxWidth()) { Text("Open audio files") }
             OutlinedButton(onClick = { lyricsOpen = true }, enabled = audio.hasTrack, modifier = Modifier.fillMaxWidth()) { Text("Lyrics") }
@@ -160,13 +160,13 @@ private data class CoverKey(val uri: String?, val modified: Long)
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(audio.title, style = MaterialTheme.typography.titleMedium)
             listOf("Source codec / MIME" to d.mime, "Sample rate" to d.sampleRate?.let { "$it Hz" },
-                "Channels" to d.channels?.toString(), "Reported bitrate" to d.bitrate?.let { "${it / 1000} kbps" },
+                "Reported source bit depth" to d.bitDepth?.let { "$it-bit" }, "Channels" to d.channels?.toString(), "Reported bitrate" to d.bitrate?.let { "${it / 1000} kbps" },
                 "Duration" to formatPlaybackTime(audio.durationMs)).forEach { (label, value) ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(label, color = Muted, modifier = Modifier.weight(1f)); Text(value ?: "Unavailable")
                 }
             }
-            Text("Source metadata only. Actual DAC output, bit depth and bit-perfect status are not measured.", color = Muted, style = MaterialTheme.typography.bodyMedium)
+            Text("Source metadata only. Bit depth is shown when reported; actual DAC output and bit-perfect status are not measured. See Audio Lab for the signal path.", color = Muted, style = MaterialTheme.typography.bodyMedium)
         }
     }, confirmButton = { TextButton(onClick = dismiss) { Text("Close") } })
 }
