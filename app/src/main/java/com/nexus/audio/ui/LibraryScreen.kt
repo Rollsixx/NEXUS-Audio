@@ -20,10 +20,10 @@ import com.nexus.audio.metadata.MetadataViewModel
 import com.nexus.audio.intelligence.IntelligenceViewModel
 import com.nexus.audio.playback.formatPlaybackTime
 
-@Composable fun MusicLibraryScreen(state: LibraryState, library: LibraryViewModel, playback: PlaybackViewModel, onPermission: () -> Unit, onPick: () -> Unit, playlists: PlaylistViewModel, playlistState: PlaylistState, metadata: MetadataViewModel, intelligence: IntelligenceViewModel) {
+@Composable fun MusicLibraryScreen(state: LibraryState, library: LibraryViewModel, playback: PlaybackViewModel, onPermission: () -> Unit, onPick: () -> Unit, playlists: PlaylistViewModel, playlistState: PlaylistState, metadata: MetadataViewModel, intelligence: () -> IntelligenceViewModel) {
     var intelligenceOpen by rememberSaveable { mutableStateOf(false) }
     if (intelligenceOpen) {
-        IntelligenceScreen(state, intelligence, playback, playlists) { intelligenceOpen = false }
+        IntelligenceScreen(state, intelligence(), playback, playlists) { intelligenceOpen = false }
         return
     }
     var editTracks by remember { mutableStateOf<List<LibraryTrack>?>(null) }
@@ -43,10 +43,20 @@ import com.nexus.audio.playback.formatPlaybackTime
     var groupKey by rememberSaveable { mutableStateOf<String?>(null) }
     var sortOpen by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<LibraryTrack?>(null) }
-    val tracks = remember(state.tracks, state.hidden, query, hiddenOnly, sort, descending) {
-        visibleTracks(state.tracks, query, state.hidden, hiddenOnly, sort, descending)
+    val source=state.tracks
+    val hidden=state.hidden
+    val authorized=state.authorized
+    val tracks by produceState(emptyList<LibraryTrack>(), source,hidden,query,hiddenOnly,sort,descending,authorized){
+        value=emptyList()
+        if(authorized){
+            if(query.isNotBlank())kotlinx.coroutines.delay(150)
+            value=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default){visibleTracks(source,query,hidden,hiddenOnly,sort,descending)}
+        }
     }
-    val groups = remember(tracks, category) { groupTracks(tracks, category) }
+    val groups by produceState(emptyList<LibraryGroup>(),tracks,category){
+        value=emptyList()
+        value=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default){groupTracks(tracks,category)}
+    }
     val group = groups.firstOrNull { it.key == groupKey }
     val shown = if (category == LibraryCategory.SONGS) tracks else group?.tracks.orEmpty()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -127,7 +137,7 @@ import com.nexus.audio.playback.formatPlaybackTime
                     Surface(onClick = { groupKey = collection.key }, color = Panel, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
                         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             val first = collection.tracks.first()
-                            LibraryArtwork(first.uri, Modifier.size(56.dp), first.modifiedSeconds)
+                            LibraryArtwork(first.uri, Modifier.size(56.dp), first.modifiedSeconds,192)
                             Column(Modifier.weight(1f)) {
                                 Text(collection.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Text(listOf(collection.subtitle, "${collection.tracks.size} tracks").filter { it.isNotBlank() }.joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodyMedium)
@@ -161,7 +171,7 @@ import com.nexus.audio.playback.formatPlaybackTime
     var menu by remember { mutableStateOf(false) }
     Surface(color = Panel, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) {
         Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            LibraryArtwork(track.uri, Modifier.size(52.dp), track.modifiedSeconds)
+            LibraryArtwork(track.uri, Modifier.size(52.dp), track.modifiedSeconds,192)
             Column(Modifier.weight(1f)) {
                 Text((if (favorite) "♥ " else "") + track.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(track.artist + " · " + formatPlaybackTime(track.durationMs), color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
