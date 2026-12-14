@@ -6,6 +6,7 @@ import kotlin.math.*
 internal class DspCore(private val rate:Int, private val channels:Int) {
     private var settings=DspSettings()
     private val low=FloatArray(channels)
+    private val equalizer=EqProcessor(rate,channels)
     private val bassAlpha=(1-exp(-2*PI*120.0/rate)).toFloat()
     private val smooth=(1-exp(-1.0/(rate*.02))).toFloat()
     private var pre=1f; private var bass=0f; private var width=1f
@@ -23,7 +24,9 @@ internal class DspCore(private val rate:Int, private val channels:Int) {
     fun configure(value:DspSettings) {
         val next=value.sanitized()
         if(next==settings) return
-        if(!settings.enabled && next.enabled) { low.fill(0f); compGain=1f;limitGain=1f }
+        if(!settings.enabled && next.enabled) { low.fill(0f); compGain=1f;limitGain=1f; equalizer.reset(next.eq,true); pre=dbGain(next.effectiveGainDb) }
+        else if(!next.enabled) equalizer.reset(next.eq,false)
+        else equalizer.configure(next.eq,true)
         settings=next
         targetPre=dbGain(next.effectiveGainDb)
         targetBass=dbGain(next.bassDb)-1f
@@ -45,6 +48,7 @@ internal class DspCore(private val rate:Int, private val channels:Int) {
             low[i]+=bassAlpha*(x-low[i])
             frame[i]=x+bass*low[i]
         }
+        equalizer.process(frame)
         if(channels==2) {
             val mid=(frame[0]+frame[1])*.5f
             val side=(frame[0]-frame[1])*.5f*width
