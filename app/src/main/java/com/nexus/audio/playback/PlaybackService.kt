@@ -25,6 +25,8 @@ import com.nexus.audio.dsp.OutputInspector
 import com.nexus.audio.dsp.replayTags
 import com.nexus.audio.dsp.ReplayTags
 import androidx.media3.common.Tracks
+import androidx.media3.common.PlaybackParameters
+import com.nexus.audio.studio.StudioRuntime
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collect
 
@@ -40,6 +42,16 @@ class PlaybackService : MediaSessionService() {
         override fun run() {
             if (SleepTimer.consumeExpired()) player.pause()
             handler.postDelayed(this, 1000L)
+        }
+    }
+    private val loopCheck=object:Runnable {
+        override fun run(){
+            val loop=StudioRuntime.loop.value
+            if(loop!=null){
+                if(player.currentMediaItem?.mediaId!=loop.itemId || !player.isCurrentMediaItemSeekable || player.duration<loop.end)StudioRuntime.setLoop(null)
+                else if(player.isPlaying && loop.shouldSeek(player.currentMediaItem?.mediaId,player.currentPosition))player.seekTo(loop.start)
+            }
+            handler.postDelayed(this,50L)
         }
     }
     private val checkpoint = object : Runnable {
@@ -109,6 +121,7 @@ class PlaybackService : MediaSessionService() {
             AudiophileRuntime.settings.collect { value ->
                 if(previous!=value.unprocessed){
                     previous=value.unprocessed
+                    if(value.unprocessed)player.playbackParameters=PlaybackParameters.DEFAULT
                     if(player.mediaItemCount>0 && player.playbackState!=Player.STATE_IDLE){
                         val index=player.currentMediaItemIndex;val pos=player.currentPosition;val resume=player.playWhenReady
                         player.pause();player.stop();player.seekTo(index,pos);player.prepare();player.playWhenReady=resume
@@ -119,6 +132,7 @@ class PlaybackService : MediaSessionService() {
         }
         handler.postDelayed(checkpoint, 5000)
         handler.post(sleepCheck)
+        handler.post(loopCheck)
     }
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
         if (controllerInfo.uid == applicationInfo.uid || controllerInfo.isTrusted) session else null
@@ -126,6 +140,8 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         handler.removeCallbacks(checkpoint)
         handler.removeCallbacks(sleepCheck)
+        handler.removeCallbacks(loopCheck)
+        StudioRuntime.leave()
         SleepTimer.cancel()
         serviceScope.cancel()
         if (::player.isInitialized) {
