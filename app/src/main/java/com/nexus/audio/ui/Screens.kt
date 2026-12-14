@@ -48,29 +48,6 @@ import com.nexus.audio.library.LibraryArtwork
         }
     }
 }
-@Composable fun LabScreen() {
-    ScreenColumn {
-        PageHeader("SOUND CONTROL", "Audio Lab", "Precision listening and analysis.")
-        NexusPanel {
-            Text("Signal path", style = MaterialTheme.typography.titleLarge)
-            Text("Source  →  DSP  →  Output", color = Violet)
-            Text("Inactive · no audio engine connected", color = Muted)
-        }
-        SectionTitle("Audio tools")
-        listOf(
-            "Parametric equalizer" to "Frequency, gain and Q controls · Phase 11",
-            "DSP engine" to "Real-time audio processing · Phase 10",
-            "Headphone profiles" to "Per-device sound preferences · Phase 13",
-            "Producer Studio" to "Loudness, waveform and A/B tools · Phase 15"
-        ).forEach { (title, detail) ->
-            NexusPanel {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(detail, color = Muted)
-                Text("Not available yet", color = Violet, style = MaterialTheme.typography.labelSmall)
-            }
-        }
-    }
-}
 @Composable fun SettingsScreen(showMini: Boolean, onMini: (Boolean) -> Unit, motion: Boolean, onMotion: (Boolean) -> Unit) {
     ScreenColumn {
         PageHeader("PREFERENCES", "Settings", "Make NEXUS Audio feel like yours.")
@@ -86,8 +63,8 @@ import com.nexus.audio.library.LibraryArtwork
         SectionTitle("About")
         NexusPanel {
             Text("NEXUS Audio", style = MaterialTheme.typography.titleLarge)
-            Text("0.9.0 · Metadata build", color = Violet)
-            Text("Offline-first. No account or ads. Local playback is available. Background playback uses Android media controls. Advanced audio processing is planned for later phases.", color = Muted)
+            Text("0.10.0 · DSP build", color = Violet)
+            Text("Offline-first. No account or ads. Local playback is available. Background playback uses Android media controls. Audio Lab includes optional PCM processing; advanced EQ and high-resolution output are planned.", color = Muted)
         }
     }
 }
