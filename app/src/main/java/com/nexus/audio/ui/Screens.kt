@@ -84,7 +84,7 @@ import com.nexus.audio.library.LibraryArtwork
         SectionTitle("About")
         NexusPanel {
             Text("NEXUS Audio", style = MaterialTheme.typography.titleLarge)
-            Text("0.18.0 · Performance optimization build", color = Violet)
+            Text("0.19.0 · Release candidate", color = Violet)
             Text("Offline-first. No account or ads. Local playback is available. Background playback uses Android media controls. Audio Lab includes optional PCM processing; graphic and parametric EQ are available; precision-aware playback and output inspection are available.", color = Muted)
         }
     }
