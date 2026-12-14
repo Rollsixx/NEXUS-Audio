@@ -1,6 +1,5 @@
 package com.nexus.audio.studio
 
-import com.nexus.audio.dsp.Biquad
 import com.nexus.audio.dsp.EqBand
 import com.nexus.audio.dsp.FilterBank
 import com.nexus.audio.dsp.FilterType
@@ -41,7 +40,7 @@ internal class StudioAccumulator(private val rate:Int,private val channels:Int){
             if(frames>=3)for(i in 1..3)truePeak=max(truePeak,abs(cubic(h[0],h[1],h[2],h[3],i*.25)))
             if(channels<=2){val y=weights.process(c,x.toFloat()).toDouble();weighted+=y*y}
         }
-        if(channels==2){val l=frame[0].toDouble();val r=frame[1].toDouble()
+        if(channels==2){val l=frame[0].toDouble().takeIf{it.isFinite()} ?: 0.0;val r=frame[1].toDouble().takeIf{it.isFinite()} ?: 0.0
             ll+=l*l;rr+=r*r;lr+=l*r;mono+=(l+r)*(l+r)*.25}
         frames++;hopSum+=weighted;hopFrames++
         if(hopFrames>=hop){
