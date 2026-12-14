@@ -117,8 +117,9 @@ import kotlinx.coroutines.delay
         SectionTitle("Monitoring")
         NexusPanel{
             if(quality.unprocessed)Text("Monitoring bypassed by unprocessed mode.",color=Muted)
+            if(path.inputChannels>2)Text("Studio monitoring bypassed for multichannel PCM.",color=Muted)
             Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                MonitorMode.entries.forEach{m->FilterChip(selected=monitor.mode==m,onClick={StudioRuntime.setMonitor(monitor.copy(mode=m))},label={Text(m.label)},enabled=!quality.unprocessed)}
+                MonitorMode.entries.forEach{m->FilterChip(selected=monitor.mode==m,onClick={StudioRuntime.setMonitor(monitor.copy(mode=m))},label={Text(m.label)},enabled=!quality.unprocessed && path.inputChannels<=2)}
             }
             Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 Isolation.entries.forEach{i->FilterChip(selected=monitor.isolation==i,onClick={StudioRuntime.setMonitor(monitor.copy(isolation=i))},label={Text(i.label)},enabled=!quality.unprocessed)}
@@ -136,7 +137,7 @@ import kotlinx.coroutines.delay
             Button(onClick={if(currentId!=null && x!=null && y!=null)StudioRuntime.setLoop(LoopRegion(currentId,x,y))},
                 enabled=audio.seekable && currentId!=null && x!=null && y!=null && y-x>=500 && y<=audio.durationMs-300){Text("Enable loop")}
             TextButton(onClick={StudioRuntime.setLoop(null);start=null;end=null},enabled=loop!=null || start!=null || end!=null){Text("Clear loop")}
-            Text(if(loop!=null)"Loop active · approximate seek-based timing" else "Loop requires at least 500 ms and B before track end.",color=Muted)
+            Text(if(loop!=null)"Loop active · approximate seek-based timing" else "Loop requires at least 500 ms and B at least 300 ms before track end.",color=Muted)
             Text("Speed: "+fmt(speed.toDouble())+"×")
             Slider(value=speed,onValueChange={speed=it},onValueChangeFinished={playback.studioParameters(speed,2f.pow(pitch/12))},valueRange=.5f..2f,enabled=canTime)
             Text("Pitch: "+fmt(pitch.toDouble())+" semitones")
