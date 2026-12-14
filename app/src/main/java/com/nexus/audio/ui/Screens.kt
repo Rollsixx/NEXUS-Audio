@@ -48,7 +48,7 @@ import com.nexus.audio.library.LibraryArtwork
         }
     }
 }
-@Composable fun SettingsScreen(showMini: Boolean, onMini: (Boolean) -> Unit, motion: Boolean, onMotion: (Boolean) -> Unit, onAnalytics: () -> Unit, onBackup: () -> Unit) {
+@Composable fun SettingsScreen(showMini: Boolean, onMini: (Boolean) -> Unit, motion: Boolean, onMotion: (Boolean) -> Unit, onAnalytics: () -> Unit, onBackup: () -> Unit, onDiagnostics: () -> Unit) {
     val prefs=androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("nexus_ui",0)
     var restoreQueue by remember { mutableStateOf(prefs.getBoolean("restore_queue",true)) }
     ScreenColumn {
@@ -79,10 +79,12 @@ import com.nexus.audio.library.LibraryArtwork
             Text("Protect local application data",color=Muted)
             Button(onClick=onBackup,modifier=Modifier.fillMaxWidth()){Text("Backup and settings")}
         }
+        SectionTitle("Performance")
+        NexusPanel { Button(onClick=onDiagnostics,modifier=Modifier.fillMaxWidth()){Text("Performance diagnostics")} }
         SectionTitle("About")
         NexusPanel {
             Text("NEXUS Audio", style = MaterialTheme.typography.titleLarge)
-            Text("0.17.0 · Backup and settings build", color = Violet)
+            Text("0.18.0 · Performance optimization build", color = Violet)
             Text("Offline-first. No account or ads. Local playback is available. Background playback uses Android media controls. Audio Lab includes optional PCM processing; graphic and parametric EQ are available; precision-aware playback and output inspection are available.", color = Muted)
         }
     }
@@ -94,7 +96,7 @@ import com.nexus.audio.library.LibraryArtwork
         Column {
             Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).clickable(onClick = onOpen).padding(4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    LibraryArtwork(audio.currentUri, Modifier.size(48.dp), audio.artworkVersion)
+                    LibraryArtwork(audio.currentUri, Modifier.size(48.dp), audio.artworkVersion,192)
                     Column(Modifier.weight(1f)) {
                         Text(audio.title.ifBlank { "Nothing playing" }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(if (!audio.connected) "Connecting" else if (audio.buffering) "Buffering" else audio.artist.ifBlank { "Open player" }, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
