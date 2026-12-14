@@ -1,0 +1,84 @@
+name: Production release
+on:
+  workflow_dispatch:
+    inputs:
+      verified_run_id:
+        description: "Successful Android APK CI run ID for this exact main commit"
+        required: true
+        type: string
+      device_acceptance:
+        description: "I have completed physical-device acceptance of the optimized build"
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: write
+  actions: read
+jobs:
+  sign:
+    if: github.ref == 'refs/heads/main' && inputs.device_acceptance == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: production
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify exact-commit CI approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFIED_RUN: ${{ inputs.verified_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$VERIFIED_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$VERIFIED_RUN" | jq -e --arg sha "$GITHUB_SHA" '.name == "Android APK" and .head_sha == $sha and .head_branch == "main" and .conclusion == "success"'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Verify SDK
+        run: |
+          set -euo pipefail
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Sign and verify production packages
+        env:
+          NEXUS_KEYSTORE_BASE64: ${{ secrets.NEXUS_KEYSTORE_BASE64 }}
+          NEXUS_KEYSTORE_PASSWORD: ${{ secrets.NEXUS_KEYSTORE_PASSWORD }}
+          NEXUS_KEY_ALIAS: ${{ secrets.NEXUS_KEY_ALIAS }}
+          NEXUS_KEY_PASSWORD: ${{ secrets.NEXUS_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${NEXUS_KEYSTORE_BASE64:?Missing production keystore secret}"
+          : "${NEXUS_KEYSTORE_PASSWORD:?Missing store password}"
+          : "${NEXUS_KEY_ALIAS:?Missing key alias}"
+          : "${NEXUS_KEY_PASSWORD:?Missing key password}"
+          export NEXUS_KEYSTORE_PATH="$RUNNER_TEMP/nexus-production.jks"
+          trap 'rm -f "$NEXUS_KEYSTORE_PATH"' EXIT
+          printf '%s' "$NEXUS_KEYSTORE_BASE64" | base64 --decode > "$NEXUS_KEYSTORE_PATH"
+          unset NEXUS_KEYSTORE_BASE64
+          gradle --no-daemon --stacktrace testReleaseUnitTest lintRelease assembleRelease bundleRelease
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/NEXUS-Audio-1.0.0.apk
+          cp app/build/outputs/bundle/release/app-release.aab dist/NEXUS-Audio-1.0.0.aab
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/NEXUS-Audio-1.0.0.apk
+          jarsigner -verify dist/NEXUS-Audio-1.0.0.aab
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions dist/NEXUS-Audio-1.0.0.apk > permissions.txt
+          if grep -q 'android.permission.INTERNET' permissions.txt; then exit 1; fi
+          (cd dist && sha256sum *.apk *.aab > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NEXUS-Audio-v1.0.0-signed
+          path: dist/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NEXUS-Audio-v1.0.0-signed-mapping
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+      - name: Prepare GitHub draft release for owner review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v1.0.0 dist/* --target "$GITHUB_SHA" --title "NEXUS Audio 1.0.0" --notes-file CHANGELOG.md --draft
