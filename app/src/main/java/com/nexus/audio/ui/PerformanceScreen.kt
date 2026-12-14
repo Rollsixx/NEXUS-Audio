@@ -21,11 +21,13 @@ import java.util.Locale
     var artwork by remember{mutableIntStateOf(0)}
     LaunchedEffect(Unit){
         while(true){
-            snapshot=PerformanceRuntime.snapshot()
-            pss=withContext(Dispatchers.IO){Debug.getPss()}
-            val runtime=Runtime.getRuntime()
-            heap=runtime.totalMemory()-runtime.freeMemory()
-            artwork=ArtworkLoader.bytes()
+            if(com.nexus.audio.dsp.DspRuntime.foreground){
+                snapshot=PerformanceRuntime.snapshot()
+                pss=withContext(Dispatchers.IO){Debug.getPss()}
+                val runtime=Runtime.getRuntime()
+                heap=runtime.totalMemory()-runtime.freeMemory()
+                artwork=ArtworkLoader.bytes()
+            }
             delay(2000)
         }
     }
