@@ -20,6 +20,7 @@ import com.nexus.audio.MainActivity
 import com.nexus.audio.dsp.DspRuntime
 import com.nexus.audio.dsp.DspRenderersFactory
 import com.nexus.audio.dsp.AudiophileRuntime
+import com.nexus.audio.dsp.HeadphoneRuntime
 import com.nexus.audio.dsp.OutputInspector
 import com.nexus.audio.dsp.replayTags
 import com.nexus.audio.dsp.ReplayTags
@@ -65,6 +66,7 @@ class PlaybackService : MediaSessionService() {
         store = SessionStore(this)
         DspRuntime.initialize(this)
         AudiophileRuntime.initialize(this)
+        HeadphoneRuntime.initialize(this)
         inspector=OutputInspector(this)
         player = ExoPlayer.Builder(this, DspRenderersFactory(this,inspector)).build().apply {
             setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
