@@ -27,6 +27,8 @@ object ListeningRuntime{
     val enabled=enabledState.asStateFlow()
     private val revisionState=MutableStateFlow(0L)
     val revision=revisionState.asStateFlow()
+    private val clearingState=MutableStateFlow(false)
+    val clearing=clearingState.asStateFlow()
     private val errorState=MutableStateFlow<String?>(null)
     val error=errorState.asStateFlow()
     @Synchronized fun initialize(context:Context){
@@ -36,7 +38,7 @@ object ListeningRuntime{
         enabledState.value=app.getSharedPreferences("nexus_listening_privacy",0).getBoolean("enabled",false)
     }
     @Synchronized fun setEnabled(value:Boolean){
-        if(enabledState.value==value)return
+        if(enabledState.value==value || clearingState.value)return
         clock.reset()
         enabledState.value=value
         app.getSharedPreferences("nexus_listening_privacy",0).edit().putBoolean("enabled",value).apply()
@@ -74,10 +76,13 @@ object ListeningRuntime{
     suspend fun export(uri:Uri,json:Boolean)=onWorker{store.export(uri,json)}
     /** Reset the clock and enqueue deletion before future observations can write. */
     @Synchronized fun clear(){
+        if(clearingState.value)return
         clock.reset()
+        clearingState.value=true
         worker.execute{
             try{store.clear();errorState.value=null;revisionState.value=revisionState.value+1}
             catch(e:Exception){errorState.value="History deletion failed: "+(e.message ?: "storage error");revisionState.value=revisionState.value+1}
+            finally{clearingState.value=false}
         }
     }
 }
