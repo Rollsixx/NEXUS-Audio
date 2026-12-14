@@ -23,7 +23,7 @@ class StudioViewModel(private val app:Application):AndroidViewModel(app){
     private var job:Job?=null
     private fun readNotes():List<StudioNote> = runCatching{
         val array=JSONArray(prefs.getString("notes","[]") ?: "[]")
-        List(array.length().coerceAtMost(2000)){i->val j=array.getJSONObject(i);StudioNote(j.getString("id"),j.getString("uri"),j.getLong("position"),j.getString("text"))}
+        List(array.length().coerceAtMost(2000)){i->val j=array.getJSONObject(i);StudioNote(j.getString("id"),j.getString("uri"),j.getLong("positionMs"),j.getString("text"))}
     }.getOrDefault(emptyList())
     private fun jsonNotes(notes:List<StudioNote>)=JSONArray().apply{notes.forEach{n->put(JSONObject().put("id",n.id).put("uri",n.uri).put("positionMs",n.position).put("text",n.text))}}
     private fun save(notes:List<StudioNote>){
