@@ -49,6 +49,8 @@ import com.nexus.audio.library.LibraryArtwork
     }
 }
 @Composable fun SettingsScreen(showMini: Boolean, onMini: (Boolean) -> Unit, motion: Boolean, onMotion: (Boolean) -> Unit, onAnalytics: () -> Unit, onBackup: () -> Unit) {
+    val prefs=androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("nexus_ui",0)
+    var restoreQueue by remember { mutableStateOf(prefs.getBoolean("restore_queue",true)) }
     ScreenColumn {
         PageHeader("PREFERENCES", "Settings", "Make NEXUS Audio feel like yours.")
         SectionTitle("Appearance")
@@ -59,6 +61,12 @@ import com.nexus.audio.library.LibraryArtwork
             SettingRow("Show mini-player", "Keep player access above navigation.", showMini, onMini)
             HorizontalDivider(color = Line)
             SettingRow("Screen transitions", "Fade between navigation destinations.", motion, onMotion)
+        }
+        SectionTitle("Playback preferences")
+        NexusPanel {
+            SettingRow("Restore playback queue","Restore the last queue and position on launch without autoplay.",restoreQueue){
+                restoreQueue=it;prefs.edit().putBoolean("restore_queue",it).apply()
+            }
         }
         SectionTitle("Listening and privacy")
         NexusPanel {
