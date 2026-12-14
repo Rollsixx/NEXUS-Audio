@@ -17,9 +17,15 @@ import com.nexus.audio.library.*
 import com.nexus.audio.playback.PlaybackViewModel
 import com.nexus.audio.playlist.*
 import com.nexus.audio.metadata.MetadataViewModel
+import com.nexus.audio.intelligence.IntelligenceViewModel
 import com.nexus.audio.playback.formatPlaybackTime
 
-@Composable fun MusicLibraryScreen(state: LibraryState, library: LibraryViewModel, playback: PlaybackViewModel, onPermission: () -> Unit, onPick: () -> Unit, playlists: PlaylistViewModel, playlistState: PlaylistState, metadata: MetadataViewModel) {
+@Composable fun MusicLibraryScreen(state: LibraryState, library: LibraryViewModel, playback: PlaybackViewModel, onPermission: () -> Unit, onPick: () -> Unit, playlists: PlaylistViewModel, playlistState: PlaylistState, metadata: MetadataViewModel, intelligence: IntelligenceViewModel) {
+    var intelligenceOpen by rememberSaveable { mutableStateOf(false) }
+    if (intelligenceOpen) {
+        IntelligenceScreen(state, intelligence, playback, playlists) { intelligenceOpen = false }
+        return
+    }
     var editTracks by remember { mutableStateOf<List<LibraryTrack>?>(null) }
     var backupsOpen by rememberSaveable { mutableStateOf(false) }
     val metadataState by metadata.state.collectAsState()
@@ -57,6 +63,9 @@ import com.nexus.audio.playback.formatPlaybackTime
             }
             Row {
                 TextButton(onClick = { backupsOpen = true }, enabled = !metadataState.busy) { Text("Metadata backups") }
+            }
+            Row {
+                FilledTonalButton(onClick = { intelligenceOpen = true }) { Text("Music intelligence") }
             }
         }
         if (!state.authorized) {
