@@ -1,6 +1,8 @@
 package com.nexus.audio.qa
 
 import android.content.Context
+import android.content.ContextWrapper
+import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -19,12 +21,24 @@ import java.time.LocalDate
 
 @RunWith(AndroidJUnit4::class)
 class StorageIntegrationTest {
-    // Instrumentation package storage, not target application's real library.
-    private val c:Context get()=InstrumentationRegistry.getInstrumentation().context
+    // Namespace every database/preference and file directory away from real user data.
+    private val c:Context by lazy {
+        val base=InstrumentationRegistry.getInstrumentation().targetContext
+        object:ContextWrapper(base){
+            private fun scoped(value:String)="qa19_"+value
+            override fun getSharedPreferences(name:String,mode:Int)=base.getSharedPreferences(scoped(name),mode)
+            override fun getDatabasePath(name:String)=base.getDatabasePath(scoped(name))
+            override fun deleteDatabase(name:String)=base.deleteDatabase(scoped(name))
+            override fun openOrCreateDatabase(name:String,mode:Int,factory:SQLiteDatabase.CursorFactory?)=base.openOrCreateDatabase(scoped(name),mode,factory)
+            override fun openOrCreateDatabase(name:String,mode:Int,factory:SQLiteDatabase.CursorFactory?,errorHandler:DatabaseErrorHandler?)=base.openOrCreateDatabase(scoped(name),mode,factory,errorHandler)
+            override fun getFilesDir()=File(base.filesDir,"qa19").apply{mkdirs()}
+            override fun getNoBackupFilesDir()=File(base.noBackupFilesDir,"qa19").apply{mkdirs()}
+        }
+    }
     private val uri="content://media/external/audio/media/123"
     private val groups=BackupGroup.entries.toSet()
     @Before fun setup(){
-        Assert.assertNotEquals(InstrumentationRegistry.getInstrumentation().targetContext.packageName,c.packageName)
+        Assert.assertTrue(c.getDatabasePath("nexus_playlists.db").name.startsWith("qa19_"))
         clean()
     }
     @After fun clean(){
