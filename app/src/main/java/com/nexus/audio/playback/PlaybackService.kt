@@ -12,6 +12,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import com.nexus.audio.performance.PerformanceRuntime
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
@@ -40,10 +42,15 @@ class PlaybackService : MediaSessionService() {
     private lateinit var inspector: OutputInspector
     private val serviceScope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private val handler = Handler(Looper.getMainLooper())
+    private val audioDiagnostics=object:AnalyticsListener {
+        override fun onAudioUnderrun(eventTime:AnalyticsListener.EventTime,bufferSize:Int,bufferSizeMs:Long,elapsedSinceLastFeedMs:Long){
+            PerformanceRuntime.underrun(elapsedSinceLastFeedMs)
+        }
+    }
     private val sleepCheck = object : Runnable {
         override fun run() {
             if (SleepTimer.consumeExpired()) player.pause()
-            handler.postDelayed(this, 1000L)
+            if(SleepTimer.state.value!=null)handler.postDelayed(this, 1000L)
         }
     }
     private val loopCheck=object:Runnable {
@@ -53,7 +60,7 @@ class PlaybackService : MediaSessionService() {
                 if(player.currentMediaItem?.mediaId!=loop.itemId || !player.isCurrentMediaItemSeekable || player.duration<loop.end)StudioRuntime.setLoop(null)
                 else if(player.isPlaying && loop.shouldSeek(player.currentMediaItem?.mediaId,player.currentPosition))player.seekTo(loop.start)
             }
-            handler.postDelayed(this,50L)
+            if(StudioRuntime.loop.value!=null)handler.postDelayed(this,50L)
         }
     }
     private var listeningTransition=Transition.NONE
@@ -102,6 +109,7 @@ class PlaybackService : MediaSessionService() {
             player.playWhenReady = false
         }
         player.addListener(listener)
+        player.addAnalyticsListener(audioDiagnostics)
         val openApp = PendingIntent.getActivity(this, 0,
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -141,8 +149,8 @@ class PlaybackService : MediaSessionService() {
         }
         serviceScope.launch { ListeningRuntime.enabled.collect { enabled -> if(enabled)ListeningRuntime.observe(player) } }
         handler.postDelayed(checkpoint, 5000)
-        handler.post(sleepCheck)
-        handler.post(loopCheck)
+        serviceScope.launch { SleepTimer.state.collect { deadline -> handler.removeCallbacks(sleepCheck);if(deadline!=null)handler.post(sleepCheck) } }
+        serviceScope.launch { StudioRuntime.loop.collect { loop -> handler.removeCallbacks(loopCheck);if(loop!=null)handler.post(loopCheck) } }
     }
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
         if (controllerInfo.uid == applicationInfo.uid || controllerInfo.isTrusted) session else null
@@ -157,6 +165,7 @@ class PlaybackService : MediaSessionService() {
         if (::player.isInitialized) {
             ListeningRuntime.finish()
             player.removeListener(listener)
+            player.removeAnalyticsListener(audioDiagnostics)
             store.save(player)
             session?.release()
             session = null
