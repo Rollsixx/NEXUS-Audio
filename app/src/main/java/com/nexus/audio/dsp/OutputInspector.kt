@@ -29,6 +29,11 @@ internal class OutputInspector(private val context:Context):DefaultAudioSink.Aud
     private val manager=requireNotNull(context.getSystemService(AudioManager::class.java))
     private val handler=Handler(Looper.getMainLooper())
     @Volatile private var current:WeakReference<AudioTrack>?=null
+    private val routeListener=AudioRouting.OnRoutingChangedListener { if(it===current?.get())refresh() }
+    @Synchronized private fun detachTrack(){
+        current?.get()?.let{track->runCatching{track.removeOnRoutingChangedListener(routeListener)}}
+        current=null
+    }
     @Volatile private var preference:Pair<android.media.AudioAttributes,AudioDeviceInfo>?=null
     @Synchronized private fun clearPreference(){
         if(Build.VERSION.SDK_INT>=34)preference?.let{(a,d)->runCatching{manager.clearPreferredMixerAttributes(a,d)}}
@@ -82,14 +87,15 @@ internal class OutputInspector(private val context:Context):DefaultAudioSink.Aud
             outputEncoding=runCatching{track?.audioFormat?.let(::encodingLabel) ?: "Unknown"}.getOrDefault("Unknown"),
             bitPerfectAccepted=it.bitPerfectAccepted && (route==null || preference?.second?.id==route.id))}
     }
-    override fun getAudioTrack(config:androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig,attributes:androidx.media3.common.AudioAttributes,sessionId:Int):AudioTrack {
+    @Synchronized override fun getAudioTrack(config:androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig,attributes:androidx.media3.common.AudioAttributes,sessionId:Int):AudioTrack {
+        detachTrack()
         request(config,attributes.audioAttributesV21.audioAttributes)
         val track=try { DefaultAudioSink.AudioTrackProvider.DEFAULT.getAudioTrack(config,attributes,sessionId) }
         catch(e:Exception){clearPreference();throw e}
         current=WeakReference(track)
-        track.addOnRoutingChangedListener(AudioRouting.OnRoutingChangedListener { refresh() },handler)
+        track.addOnRoutingChangedListener(routeListener,handler)
         handler.post{refresh()}
         return track
     }
-    fun clear(){clearPreference();current=null;AudiophileRuntime.clearOutput()}
+    @Synchronized fun clear(){clearPreference();detachTrack();AudiophileRuntime.clearOutput()}
 }
