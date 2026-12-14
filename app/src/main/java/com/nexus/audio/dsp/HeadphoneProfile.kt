@@ -64,14 +64,14 @@ internal object AutoEqText {
 }
 internal class FirFilter(private val ir:ImpulseResponse,channels:Int) {
     private val taps=Array(channels){i->(if(i==1)ir.right else ir.left).toFloatArray()}
-    private val history=Array(channels){FloatArray(taps[it].size)}
+    private val history=Array(channels){FloatArray(taps[it].size*2)}
     private val cursor=IntArray(channels)
     fun process(channel:Int,sample:Float):Float {
         val h=history[channel];val t=taps[channel];val p=cursor[channel]
-        h[p]=sample
-        var index=p;var out=0.0
-        for(i in t.indices){out+=t[i].toDouble()*h[index];if(--index<0)index=h.lastIndex}
-        cursor[channel]=(p+1)%h.size
+        h[p]=sample;h[p+t.size]=sample
+        val end=p+t.size;var out=0.0
+        for(i in t.indices)out+=t[i].toDouble()*h[end-i]
+        cursor[channel]=if(p+1==t.size)0 else p+1
         return out.toFloat()
     }
 }
