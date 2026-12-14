@@ -55,7 +55,7 @@ internal class PrecisionAudioSink(sink:AudioSink,private val inspector:OutputIns
     private fun resetProcessing(){
         pendingSource=null;staging.clear();staging.limit(0)
         val f=format
-        core=if(f!=null && f.sampleRate>0 && f.channelCount in 1..8)DspCore(f.sampleRate,f.channelCount) else null
+        core=if(f!=null && f.sampleRate>0 && f.channelCount in 1..8)DspCore(f.sampleRate,f.channelCount,1f) else null
         frame=FloatArray(f?.channelCount?.coerceIn(0,8) ?: 0)
         lastSettings=null;gain=1f;fft=null;lastMeter=0;resetMeter();DspRuntime.clearMeters()
     }
@@ -91,7 +91,7 @@ internal class PrecisionAudioSink(sink:AudioSink,private val inspector:OutputIns
             else->x
         }
     }
-    private fun order(encoding:Int)=if(encoding in listOf(C.ENCODING_PCM_16BIT_BIG_ENDIAN,C.ENCODING_PCM_24BIT_BIG_ENDIAN,C.ENCODING_PCM_32BIT_BIG_ENDIAN))ByteOrder.BIG_ENDIAN else ByteOrder.LITTLE_ENDIAN
+    private fun order(encoding:Int)=if(encoding==C.ENCODING_PCM_16BIT_BIG_ENDIAN || encoding==C.ENCODING_PCM_24BIT_BIG_ENDIAN || encoding==C.ENCODING_PCM_32BIT_BIG_ENDIAN)ByteOrder.BIG_ENDIAN else ByteOrder.LITTLE_ENDIAN
     override fun handleBuffer(buffer:ByteBuffer,presentationTimeUs:Long,encodedAccessUnitCount:Int):Boolean {
         if(pendingSource!=null){
             check(pendingSource===buffer)
@@ -107,6 +107,7 @@ internal class PrecisionAudioSink(sink:AudioSink,private val inspector:OutputIns
         val trim=f.encoderDelay>0 || f.encoderPadding>0
         val targetEncoding=if(trim && width>2)C.ENCODING_PCM_16BIT else encoding
         val audiophile=AudiophileRuntime.settings.value
+        if(audiophile.unprocessed)gain=1f
         val settings=DspRuntime.settings.value
         val effective=if(audiophile.unprocessed)settings.copy(enabled=false) else settings
         if(effective!=lastSettings){dsp.configure(effective);lastSettings=effective}
