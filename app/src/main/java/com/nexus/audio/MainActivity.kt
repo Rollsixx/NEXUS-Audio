@@ -14,6 +14,7 @@ import com.nexus.audio.lyrics.LyricsViewModel
 import com.nexus.audio.metadata.MetadataViewModel
 import com.nexus.audio.intelligence.IntelligenceViewModel
 import com.nexus.audio.studio.StudioViewModel
+import com.nexus.audio.analytics.ListeningRuntime
 import com.nexus.audio.dsp.DspRuntime
 import com.nexus.audio.dsp.AudiophileRuntime
 import com.nexus.audio.dsp.HeadphoneRuntime
@@ -51,6 +52,7 @@ class MainActivity : ComponentActivity() {
         DspRuntime.initialize(this)
         AudiophileRuntime.initialize(this)
         HeadphoneRuntime.initialize(this)
+        ListeningRuntime.initialize(this)
         val prefs = getSharedPreferences("nexus_ui", MODE_PRIVATE)
         setContent {
             NexusTheme {
@@ -73,6 +75,7 @@ class MainActivity : ComponentActivity() {
     val pick: () -> Unit = { openTracks.launch(arrayOf("audio/*")) }
     val append: () -> Unit = { appendTracks.launch(arrayOf("audio/*")) }
     var tab by rememberSaveable { mutableStateOf(Destination.HOME) }
+    var analyticsOpen by rememberSaveable { mutableStateOf(false) }
     var studioOpen by rememberSaveable { mutableStateOf(false) }
     var playerOpen by rememberSaveable { mutableStateOf(false) }
     val nav = NavigationState(tab, playerOpen)
@@ -114,7 +117,7 @@ class MainActivity : ComponentActivity() {
                 Destination.HOME -> HomeScreen(audio, { navigate(Destination.LIBRARY) }, { navigate(Destination.PLAYER) }, pick)
                 Destination.LIBRARY -> MusicLibraryScreen(collection, library, playback, { permission.launch(audioPermission()) }, pick, playlists, playlistState, metadata, intelligence)
                 Destination.LAB -> if(studioOpen) StudioScreen(collection,studio,playback){studioOpen=false} else DspLabScreen(audio.playing, audio.details, audio.title){studioOpen=true}
-                Destination.SETTINGS -> SettingsScreen(showMini, onMini, motion, onMotion)
+                Destination.SETTINGS -> if(analyticsOpen) ListeningScreen { analyticsOpen=false } else SettingsScreen(showMini, onMini, motion, onMotion){analyticsOpen=true}
                 Destination.PLAYER -> PlayerScreen(audio, playback, { back() }, { navigate(Destination.LIBRARY) }, pick, append, motion, playlists, playlistState, collection.tracks.any { it.uri == audio.currentUri }, lyrics)
             }
         }
